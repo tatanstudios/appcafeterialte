@@ -52,9 +52,9 @@ export const agregarAPedidoMostrador = (ticketId: number, items: ItemPedido[]) =
   api.post<{ message: string; pedido: PedidoMostrador; impresion: ImpresionPedido }>(`/mostrador/pedidos/${ticketId}/items`, { items }, 20000);
 
 // Ticket del cliente y, en una venta nueva, las comandas por área
-// Abrir el cajón sin venta: pide motivo; sin el permiso caja.abrir_cajon se pide el PIN del administrador
-export const abrirCajon = (cajaId: number, motivo: string) =>
-  api.post<{ impreso: boolean; message: string }>('/impresion/cajon', { caja_id: cajaId, motivo });
+// Abrir el cajón sin venta: pide motivo y el PIN de quien lo abre (el suyo, no el del administrador)
+export const abrirCajon = (cajaId: number, motivo: string, pin: string) =>
+  api.post<{ impreso: boolean; message: string }>('/impresion/cajon', { caja_id: cajaId, motivo, pin });
 export const imprimirVenta = (ventaId: number, cajaId: number, opciones: { copia?: boolean; comandas?: boolean } = {}) =>
   api.post<{ impreso: boolean; message: string }>(`/impresion/ventas/${ventaId}`, { caja_id: cajaId, ...opciones });
 

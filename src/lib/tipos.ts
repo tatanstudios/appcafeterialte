@@ -12,6 +12,9 @@ export interface Usuario {
   permissions: string[];
   tiene_pin?: boolean;
   pin_actualizado_at?: string | null;
+  // Código de seguridad (distinto del PIN) con el que el administrador autoriza en la tablet de otro
+  tiene_codigo_seguridad?: boolean;
+  codigo_seguridad_actualizado_at?: string | null;
   // Sin «caja.elegir_caja» (meseros) se trabaja solo en la caja que asignó el administrador
   elige_caja?: boolean;
   caja_id?: number | null;
@@ -29,6 +32,7 @@ export interface TerminalMapa {
     id: number;
     numero: string;
     abierta_at: string;
+    enviada_at: string | null; // primera comanda enviada: desde ahí corre el tiempo (null = nada enviado)
     comensales: number | null;
     usuario: string | null;
     tickets: string[];
@@ -109,6 +113,7 @@ export interface Orden {
   usuario: string | null;
   notas: string | null;
   abierta_at: string;
+  enviada_at: string | null; // primera comanda enviada: desde ahí corre el tiempo (null = nada enviado)
   tickets: TicketOrden[];
   comandas: Comanda[];
   totales: { total: number; cobrado: number; por_cobrar: number; por_enviar: number; listos: number };

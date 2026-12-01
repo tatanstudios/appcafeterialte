@@ -134,7 +134,7 @@ function PagoProveedor({ visible, ...props }: { visible: boolean; proveedor: op.
 
 // Pago a la compra más antigua primero. Desde la caja sale en efectivo del turno abierto
 function FormPago({ proveedor, onCerrar, onPagado }: { proveedor: op.ProveedorFicha; onCerrar: () => void; onPagado: () => void }) {
-  const { cajaId } = useSesion();
+  const { cajaId, puede } = useSesion();
   const [metodos, setMetodos] = useState<MetodoPago[]>([]);
   const [monto, setMonto] = useState(String(proveedor.saldo));
   const [origen, setOrigen] = useState<'caja' | 'externo'>('caja');
@@ -174,13 +174,16 @@ function FormPago({ proveedor, onCerrar, onPagado }: { proveedor: op.ProveedorFi
       <Campo etiqueta="Monto" value={monto} onChangeText={(t) => setMonto(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" />
       {Number(monto) > proveedor.saldo + 0.001 && <Text style={{ color: C.peligro }}>No puede ser más de lo que se debe.</Text>}
       <Text style={e.etiqueta}>¿De dónde sale el dinero?</Text>
-      <View style={e.chips}>
-        {([['caja', 'De la caja (efectivo)'], ['externo', 'Fuera de caja (banco, cheque)']] as const).map(([v, t]) => (
-          <Pressable key={v} onPress={() => setOrigen(v)} style={[e.chip, origen === v && e.chipActivo]}>
-            <Text style={[e.chipTexto, origen === v && { color: '#fff' }]}>{t}</Text>
-          </Pressable>
-        ))}
-      </View>
+      {/* Sin «pagos.fuera_de_caja» (meseros) solo se paga de la caja en efectivo: origen se queda en 'caja' */}
+      {puede('pagos.fuera_de_caja') ? (
+        <View style={e.chips}>
+          {([['caja', 'De la caja (efectivo)'], ['externo', 'Fuera de caja (banco, cheque)']] as const).map(([v, t]) => (
+            <Pressable key={v} onPress={() => setOrigen(v)} style={[e.chip, origen === v && e.chipActivo]}>
+              <Text style={[e.chipTexto, origen === v && { color: '#fff' }]}>{t}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : <Text style={e.etiqueta}>De la caja · Efectivo</Text>}
       {origen === 'externo' && externos.length > 0 && (
         <View style={e.chips}>
           {externos.map((m) => (

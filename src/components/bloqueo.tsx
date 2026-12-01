@@ -9,7 +9,7 @@ import { ApiError } from '@/lib/api';
 import { avisar } from '@/lib/aviso';
 import { useConexion } from '@/lib/conexion';
 import { useSesion } from '@/lib/sesion';
-import { cambiarMiPin } from '@/lib/servicios';
+import { cambiarMiCodigoSeguridad, cambiarMiPin } from '@/lib/servicios';
 
 const mensaje = (e: unknown, porDefecto: string) => (e instanceof Error && e.message ? e.message : porDefecto);
 
@@ -162,7 +162,7 @@ export function VentanaMiPin({ visible, onCerrar }: { visible: boolean; onCerrar
   return (
     <Ventana visible={visible} onCerrar={cerrar} ancho={440}
       titulo={usuario?.tiene_pin ? 'Cambiar mi PIN' : 'Crear mi PIN'}
-      subtitulo="Con él entras a la tablet bloqueada sin correo ni contraseña. Si eres administrador, también para autorizar."
+      subtitulo="Con él entras a la tablet bloqueada sin correo ni contraseña."
       pie={
         <>
           <Boton estilo={{ flex: 1 }} titulo="Cancelar" variante="contorno" onPress={cerrar} />
@@ -173,6 +173,63 @@ export function VentanaMiPin({ visible, onCerrar }: { visible: boolean; onCerrar
       <Campo etiqueta="PIN nuevo (4 a 6 números)" value={pin} onChangeText={(v) => setPin(soloNumeros(v))} keyboardType="number-pad" secureTextEntry />
       <Campo etiqueta="Repite el PIN" value={repetido} onChangeText={(v) => setRepetido(soloNumeros(v))} keyboardType="number-pad" secureTextEntry />
       {repetido && pin !== repetido ? <Text style={e.error}>Los PIN no coinciden</Text> : null}
+    </Ventana>
+  );
+}
+
+/**
+ * Código de seguridad del administrador: con él autoriza en la tablet de un mesero (anular un
+ * gasto, una venta, dar más descuento...). Es distinto del PIN de entrar, que los demás pueden
+ * ver al desbloquear; desde que existe, ni ese PIN ni la contraseña sirven para autorizar.
+ */
+export function VentanaMiCodigoSeguridad({ visible, onCerrar }: { visible: boolean; onCerrar: () => void }) {
+  const { usuario, refrescarUsuario } = useSesion();
+  const [password, setPassword] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const [repetido, setRepetido] = useState('');
+  const [guardando, setGuardando] = useState(false);
+
+  const soloNumeros = (v: string) => v.replace(/\D/g, '').slice(0, 8);
+  const listo = !!password && codigo.length >= 4 && codigo === repetido;
+
+  const cerrar = () => {
+    setPassword('');
+    setCodigo('');
+    setRepetido('');
+    onCerrar();
+  };
+
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      const r = await cambiarMiCodigoSeguridad({ password_actual: password, codigo, codigo_confirmation: repetido });
+      await refrescarUsuario();
+      avisar('Listo', r.message);
+      cerrar();
+    } catch (e) {
+      avisar('No se guardó', mensaje(e, 'No se pudo guardar el código de seguridad'));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Ventana visible={visible} onCerrar={cerrar} ancho={460}
+      titulo={usuario?.tiene_codigo_seguridad ? 'Cambiar código de seguridad' : 'Crear código de seguridad'}
+      subtitulo="Con él autorizas en la tablet de un mesero: anular un gasto o una venta, cancelar lo enviado, dar más descuento. No es el PIN para entrar: no lo compartas."
+      pie={
+        <>
+          <Boton estilo={{ flex: 1 }} titulo="Cancelar" variante="contorno" onPress={cerrar} />
+          <Boton estilo={{ flex: 1 }} titulo="Guardar código" onPress={guardar} deshabilitado={!listo} cargando={guardando} />
+        </>
+      }>
+      {usuario?.codigo_seguridad_actualizado_at
+        ? <Text style={e.nota}>Último cambio: {usuario.codigo_seguridad_actualizado_at}</Text>
+        : <Text style={e.error}>Todavía no tienes código: mientras tanto se autoriza con tu PIN de entrar.</Text>}
+      <Campo etiqueta="Tu contraseña" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
+      <Campo etiqueta="Código nuevo (4 a 8 números, distinto de tu PIN)" value={codigo} onChangeText={(v) => setCodigo(soloNumeros(v))} keyboardType="number-pad" secureTextEntry />
+      <Campo etiqueta="Repite el código" value={repetido} onChangeText={(v) => setRepetido(soloNumeros(v))} keyboardType="number-pad" secureTextEntry />
+      {repetido && codigo !== repetido ? <Text style={e.error}>Los códigos no coinciden</Text> : null}
     </Ventana>
   );
 }

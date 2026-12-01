@@ -59,6 +59,8 @@ export default function NuevaCompra() {
   const [busqueda, setBusqueda] = useState('');
   const [guardando, setGuardando] = useState(false);
   const uuid = useRef(nuevoUuid());
+  const eligePago = puede('pagos.fuera_de_caja');
+  const pagoOrigen = eligePago ? origen : 'caja';
 
   useEffect(() => {
     Promise.all([op.getProveedores(), op.getCatalogoCompras()])
@@ -110,7 +112,7 @@ export default function NuevaCompra() {
     if (lineas.some((l) => !(Number(l.cantidad) > 0))) return avisar('Falta la cantidad', 'Escribe cuánto llegó de cada producto.');
     if (diferencia !== 0) return avisar('El total no cuadra con la factura', `Lo digitado suma ${dinero(total)} y la factura dice ${dinero(factura ?? 0)}. Revisa cantidades y costos.`);
     if (condicion === 'credito' && !diasValidos) return avisar('Escribe en cuántos días vence la compra');
-    if (condicion === 'contado' && origen === 'caja' && !cajaId) return avisar('Elige la caja de esta tablet');
+    if (condicion === 'contado' && pagoOrigen === 'caja' && !cajaId) return avisar('Elige la caja de esta tablet');
     setGuardando(true);
     try {
       const res = await op.registrarCompra({
@@ -118,7 +120,7 @@ export default function NuevaCompra() {
         numero_documento: numero.trim() || undefined, condicion,
         fecha_vencimiento: condicion === 'credito' ? masDias(fechaCompra, diasNum) : undefined,
         items: lineas.map((l) => ({ producto_id: l.producto.id, unidad_medida_id: l.unidadId, cantidad: Number(l.cantidad), costo_unitario: Number(l.costo || 0) })),
-        pago: condicion === 'contado' ? { origen, caja_id: origen === 'caja' ? cajaId ?? undefined : undefined } : undefined,
+        pago: condicion === 'contado' ? { origen: pagoOrigen, caja_id: pagoOrigen === 'caja' ? cajaId ?? undefined : undefined } : undefined,
       });
       avisar(res.message || 'Compra registrada');
       if (router.canGoBack()) router.back();
@@ -211,9 +213,10 @@ export default function NuevaCompra() {
               </Text>
             </View>
           )}
-          {condicion === 'contado' && (
-            <Opciones valor={origen} opciones={[['caja', 'Sale de la caja'], ['externo', 'Fuera de caja (banco)']] as const} onCambiar={setOrigen} />
-          )}
+          {/* Sin «pagos.fuera_de_caja» (meseros): de contado siempre sale de la caja, en efectivo */}
+          {condicion === 'contado' && (eligePago
+            ? <Opciones valor={origen} opciones={[['caja', 'Sale de la caja'], ['externo', 'Fuera de caja (banco)']] as const} onCambiar={setOrigen} />
+            : <Text style={e.lineaNombre}>Sale de la caja · Efectivo</Text>)}
           <View style={e.fila}>
             <Text style={[e.total, { flex: 1 }]}>Total</Text>
             <Text style={e.total}>{dinero(total)}</Text>

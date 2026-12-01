@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BotonBloquear, VentanaMiPin } from '@/components/bloqueo';
+import { BotonBloquear, VentanaMiCodigoSeguridad, VentanaMiPin } from '@/components/bloqueo';
 import { Boton, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { getResumenNotificaciones } from '@/lib/operaciones';
@@ -41,6 +41,7 @@ export default function Inicio() {
   const [turno, setTurno] = useState<{ caja: string; de: string | null; mio: boolean; ajeno: boolean } | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const [miPin, setMiPin] = useState(false);
+  const [miCodigo, setMiCodigo] = useState(false);
 
   useFocusEffect(useCallback(() => {
     if (!cajaId) { setTurno(null); return; }
@@ -100,6 +101,11 @@ export default function Inicio() {
           {puede('manuales.ver') && <Boton titulo="Manuales" variante="contorno" chico onPress={() => router.push('/manuales' as Href)} />}
           <Boton titulo="Caja" variante="contorno" chico onPress={() => router.push('/caja')} />
           <Boton titulo={usuario?.tiene_pin ? 'Mi PIN' : 'Crear PIN'} variante="contorno" chico onPress={() => setMiPin(true)} />
+          {/* Quien autoriza (el admin) tiene además su código de seguridad, distinto del PIN */}
+          {puede('pos.anular') && (
+            <Boton titulo={usuario?.tiene_codigo_seguridad ? 'Código de seguridad' : 'Crear código de seguridad'}
+              variante={usuario?.tiene_codigo_seguridad ? 'contorno' : 'peligro'} chico onPress={() => setMiCodigo(true)} />
+          )}
           <BotonBloquear />
           <Boton titulo="Salir" variante="neutro" chico onPress={() => setSaliendo(true)} />
         </View>
@@ -173,6 +179,7 @@ export default function Inicio() {
         )}
       </Ventana>
       <VentanaMiPin visible={miPin} onCerrar={() => setMiPin(false)} />
+      <VentanaMiCodigoSeguridad visible={miCodigo} onCerrar={() => setMiCodigo(false)} />
     </SafeAreaView>
   );
 }

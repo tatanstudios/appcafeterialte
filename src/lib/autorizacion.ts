@@ -1,6 +1,6 @@
 /**
  * Puente entre el cliente HTTP y la ventana de autorización: cuando el servidor
- * responde SIN_PERMISO, se pide el PIN (o la contraseña) de quien autoriza y la
+ * responde SIN_PERMISO, se pide el código de seguridad de quien autoriza y la
  * misma petición se repite con él. Sin ventana montada, la petición falla normal.
  */
 export interface SolicitudAutorizacion {

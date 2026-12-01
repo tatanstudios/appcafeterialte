@@ -73,13 +73,14 @@ export default function Resumen() {
           </View>
 
           <View style={[e.bloque, { flex: 1 }]}>
+            {/* Ordenado por unidades vendidas (de todas las cajas) */}
             <Text style={e.subtitulo}>Lo más vendido hoy</Text>
             {panel.top_productos.length === 0 && <Text style={e.suave}>Sin ventas todavía</Text>}
             {panel.top_productos.map((p, i) => (
               <View key={i} style={e.fila}>
-                <Text style={[e.texto, { flex: 1 }]}>{p.producto}</Text>
-                <Text style={e.suave}>{cantidad(p.cantidad)} {p.unidad ?? ''}</Text>
-                <Text style={[e.texto, { minWidth: 70, textAlign: 'right' }]}>{dinero(p.total)}</Text>
+                <Text style={[e.texto, { flex: 1 }]}>{i + 1}. {p.producto}</Text>
+                <Text style={e.texto}>{cantidad(p.cantidad)} {p.unidad && p.unidad !== 'u' ? p.unidad : 'u'}</Text>
+                <Text style={[e.suave, { minWidth: 70, textAlign: 'right' }]}>{dinero(p.total)}</Text>
               </View>
             ))}
           </View>

@@ -27,7 +27,7 @@ function Tarjeta({ titulo, valor, color = C.texto, ancho }: { titulo: string; va
 
 // Turno de la caja de esta tablet: movimientos, corte, cierre y cambio de turno
 export default function Turno() {
-  const { cajaId, puede, usuario, bloquear } = useSesion();
+  const { cajaId, cajaFija, puede, usuario, bloquear } = useSesion();
   const { cola, enLinea, sincronizar } = useConexion();
   const { width } = useWindowDimensions();
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -173,7 +173,8 @@ export default function Turno() {
         derecha={
           <>
             {puede('caja.historial') && <Boton titulo="Historial de cierres" variante="contorno" chico onPress={() => router.push('/cierres' as Href)} />}
-            <Boton titulo="Cambiar caja" variante="contorno" chico onPress={() => router.push('/caja')} />
+            {/* Quien tiene caja asignada (mesero) no la cambia: solo quien puede elegir caja */}
+            {!cajaFija && <Boton titulo="Cambiar caja" variante="contorno" chico onPress={() => router.push('/caja')} />}
           </>
         } />
 
@@ -206,7 +207,6 @@ export default function Turno() {
             <View style={e.acciones}>
               {!ajeno && puede('caja.movimientos') && <Boton estilo={e.accion} titulo="+ Ingreso" variante="exito" onPress={() => setMovimiento('ingreso')} />}
               {!ajeno && puede('caja.movimientos') && <Boton estilo={e.accion} titulo="− Egreso" variante="peligro" onPress={() => setMovimiento('egreso')} />}
-              {!ajeno && puede('gastos.registrar') && <Boton estilo={e.accion} titulo="Gasto" variante="contorno" onPress={() => router.push('/gastos?nuevo=1')} />}
               {(puede('caja.movimientos') || puede('pos.vender')) && <Boton estilo={e.accion} titulo="Abrir cajón" variante="contorno" onPress={() => setAbriendoCajon(true)} />}
               {(puede('caja.arqueo') || puede('caja.cerrar')) && <Boton estilo={e.accion} titulo="Corte X" variante="contorno" onPress={() => imprimirCorte(turno.id)} />}
               {puede('caja.cerrar') && <Boton estilo={e.accion} titulo="Cerrar turno" onPress={pedirCierre} />}
@@ -260,11 +260,12 @@ export default function Turno() {
 
       <VentanaMotivo visible={abriendoCajon} titulo="Abrir cajón" textoBoton="Abrir cajón"
         subtitulo="Sin una venta. Queda registrado quién lo abrió y por qué."
-        aviso={puede('caja.abrir_cajon') ? undefined : 'Necesita el PIN del administrador.'}
+        aviso="Escribe tu PIN (el tuyo, no el del administrador)."
+        pidePin
         ejemplo="Cambiar un billete, contar el efectivo..."
         onCerrar={() => setAbriendoCajon(false)}
-        onConfirmar={async (m) => {
-          const r = await op.abrirCajon(cajaId!, m);
+        onConfirmar={async (m, pin) => {
+          const r = await op.abrirCajon(cajaId!, m, pin);
           if (!r.impreso) throw new Error(r.message);
           return { message: 'Cajón abierto' };
         }}

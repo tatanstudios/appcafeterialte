@@ -90,7 +90,8 @@ export default function Mesas() {
               style={({ pressed }) => [e.mesa, { width: anchoMesa, borderColor: o ? C.ocupada : C.libre, opacity: pressed ? 0.85 : 1 }]}>
               <View style={[e.franja, { backgroundColor: o ? C.ocupada : C.libre }]}>
                 <Text style={e.mesaNombre}>{t.nombre}</Text>
-                <Text style={e.mesaEstado}>{o ? transcurrido(o.abierta_at, ahora) : 'Libre'}</Text>
+                {/* El tiempo corre desde que se envió la primera comanda */}
+                <Text style={e.mesaEstado}>{!o ? 'Libre' : o.enviada_at ? transcurrido(o.enviada_at, ahora) : 'Sin enviar'}</Text>
               </View>
               <View style={e.mesaCuerpo}>
                 {o ? (

@@ -201,6 +201,10 @@ export default function VentaRapida() {
   // En un encargo el anticipo ya entró a la caja: solo se cobra lo que falta
   const anticipo = encargo?.anticipo ?? 0;
   const aCobrar = Math.max(0, Math.round((conDescuento - anticipo) * 100) / 100);
+  // Como en la mesa: primero se envía la comanda y después se cobra (en «Por cobrar», donde el
+  // tiempo corre desde el envío). Se cobra directo solo la entrega de un encargo, o sin conexión
+  // (no se puede enviar el pedido y la venta se guarda en la tablet)
+  const cobroDirecto = !!encargo || !enLinea;
   const credito = cliente && cliente.limite_credito > 0 ? { cliente: cliente.nombre, disponible: cliente.credito_disponible } : null;
 
   // Sin stock negativo (Datos del negocio) no se agrega más de lo que hay: la existencia del
@@ -225,8 +229,11 @@ export default function VentaRapida() {
 
   // Aviso breve al agregar («✓ 1 × Americano agregado a la venta») para no tener que ir a la pestaña Venta
   const agregados = useAvisosAgregado();
-  const avisarAgregado = (p: op.ProductoPos, n: number) =>
+  const avisarAgregado = (p: op.ProductoPos, n: number) => {
     agregados.mostrar(`✓ ${cantidad(n)} × ${p.nombre} agregado ${agregandoA ? `al pedido de ${agregandoA.nombre}` : 'a la venta'}`);
+    // Agregado: el buscador queda limpio para el siguiente producto
+    setBusqueda('');
+  };
 
   const sumarSimple = (p: op.ProductoPos, n: number) => setLineas((ls) => {
     const existe = ls.find((l) => l.clave === simple(p));
@@ -355,7 +362,7 @@ export default function VentaRapida() {
     if (pagos.some((p) => metodos.find((m) => m.id === p.metodo_pago_id)?.tipo === 'credito')) {
       return avisar('Sin conexión con el servidor', 'La venta al crédito necesita conexión. Cobra con otra forma de pago o espera a que vuelva.');
     }
-    // Sin conexión no se puede pedir el PIN del administrador
+    // Sin conexión no se puede pedir el código de seguridad del administrador
     if (descuento && !puede('pos.descuento.autorizar')) {
       return avisar('Sin conexión con el servidor', `Un descuento de ${descuento}% necesita conexión para autorizarse. Quítalo o espera a que vuelva la conexión.`);
     }
@@ -543,12 +550,15 @@ export default function VentaRapida() {
         </View>
       ))}
       <View style={e.linea}>
-        <Pressable onPress={() => { setTextoDescuento(descuento ? String(descuento) : ''); setPidiendoDescuento(true); }}
-          disabled={lineas.length === 0 || !!agregandoA} hitSlop={6}>
-          <Text style={[e.descuento, (lineas.length === 0 || agregandoA) && { opacity: 0.4 }]}>
-            {descuento ? `Descuento ${descuento}% · cambiar` : '% Descuento'}
-          </Text>
-        </Pressable>
+        {/* Sin «pos.descuento» (meseros) no se ofrece descuento; y solo sirve al cobrar directo */}
+        {puede('pos.descuento') && cobroDirecto ? (
+          <Pressable onPress={() => { setTextoDescuento(descuento ? String(descuento) : ''); setPidiendoDescuento(true); }}
+            disabled={lineas.length === 0 || !!agregandoA} hitSlop={6}>
+            <Text style={[e.descuento, (lineas.length === 0 || agregandoA) && { opacity: 0.4 }]}>
+              {descuento ? `Descuento ${descuento}% · cambiar` : '% Descuento'}
+            </Text>
+          </Pressable>
+        ) : <View />}
         <View style={{ alignItems: 'flex-end' }}>
           {descuento || anticipo ? <Text style={[e.suave, { textDecorationLine: 'line-through' }]}>{dinero(total)}</Text> : null}
           <Text style={e.total}>{dinero(aCobrar)}</Text>
@@ -564,11 +574,18 @@ export default function VentaRapida() {
           <Boton titulo={`Enviar a ${agregandoA.nombre} · ${dinero(total)}`} deshabilitado={lineas.length === 0} cargando={enviando} onPress={enviarPedido} />
         </>
       ) : (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Boton estilo={{ flex: 1 }} titulo="Enviar comanda" variante="contorno" deshabilitado={lineas.length === 0 || !!encargo}
-            onPress={() => (enLinea ? setPidiendoNombre(true) : avisar('Sin conexión con el servidor', 'Las comandas por cobrar necesitan conexión. Puedes cobrar la venta ahora: se guarda en la tablet.'))} />
-          <Boton estilo={{ flex: 1 }} titulo={`Cobrar ${dinero(aCobrar)}`} variante="exito" deshabilitado={lineas.length === 0} onPress={() => setAbierto(true)} />
-        </View>
+        <>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {!encargo && (
+              <Boton estilo={{ flex: 1 }} titulo={`Enviar comanda · ${dinero(total)}`} variante={cobroDirecto ? 'contorno' : 'primario'} deshabilitado={lineas.length === 0}
+                onPress={() => (enLinea ? setPidiendoNombre(true) : avisar('Sin conexión con el servidor', 'Las comandas por cobrar necesitan conexión. Puedes cobrar la venta ahora: se guarda en la tablet.'))} />
+            )}
+            {cobroDirecto && (
+              <Boton estilo={{ flex: 1 }} titulo={`Cobrar ${dinero(aCobrar)}`} variante="exito" deshabilitado={lineas.length === 0} onPress={() => setAbierto(true)} />
+            )}
+          </View>
+          {!cobroDirecto && lineas.length > 0 && <Text style={e.suave}>Primero se envía la comanda; después se cobra en «Por cobrar».</Text>}
+        </>
       )}
     </View>
   );
@@ -610,7 +627,7 @@ export default function VentaRapida() {
 
 
       <Ventana visible={pidiendoDescuento} titulo="Descuento" ancho={420} onCerrar={() => setPidiendoDescuento(false)}
-        subtitulo="Porcentaje sobre esta venta. Si pasa del máximo permitido, al cobrar se pide el PIN del administrador."
+        subtitulo="Porcentaje sobre esta venta. Si pasa del máximo permitido, al cobrar se pide el código de seguridad del administrador."
         pie={
           <>
             {descuento ? <Boton estilo={{ flex: 1 }} titulo="Quitar" variante="neutro" onPress={() => { setDescuento(null); setPidiendoDescuento(false); }} /> : null}

@@ -99,42 +99,58 @@ export function ticket(venta: VentaEnCola, c: ConfiguracionImpresion, impresora:
 
 // Comanda (solicitud de producción) del área, sin precios: igual que ImpresionService::comanda
 export function comanda(venta: VentaEnCola, lineas: VentaEnCola['resumen']['lineas'], area: string, c: ConfiguracionImpresion, impresora: ImpresoraOffline): Documento {
-  const ancho = impresora.ancho_caracteres || 48;
+  // Misma letra y tamaño que el ticket de cobro: en la Star a 42 columnas, letra normal
+  const columnas = impresora.ancho_caracteres || 48;
+  const ancho = impresora.tipo_impresion === 'star_raster' && columnas > COLUMNAS_TICKET_STAR ? COLUMNAS_TICKET_STAR : columnas;
   const doc = new Documento(ancho);
-  const cCant = 8;
+  const cantidadDe = (l: (typeof lineas)[number]) => cantidadComanda(l.cantidad) + (l.unidad && l.unidad !== 'u' ? ` ${l.unidad}` : '');
+  // CANT como en el ticket de cobro (6), más ancha si alguna cantidad lo pide («1.5 lb»)
+  const cCant = Math.min(Math.max(6, ...lineas.map((l) => cantidadDe(l).length + 1)), Math.floor(ancho / 3));
   const cDesc = ancho - cCant;
-  const alto = () => doc.negrita().grande(true, false);
   const ahora = new Date();
-  // Partir sin cortar palabras (como envolver() del servidor)
+  // Partir sin cortar palabras (como envolver() del servidor). Una palabra más larga que el
+  // renglón sigue en el de abajo en vez de salirse del papel
   const envolver = (texto: string, a: number) => {
     const salida = [''];
     for (const palabra of texto.trim().split(/\s+/)) {
-      const actual = salida[salida.length - 1];
-      const junto = actual ? `${actual} ${palabra}` : palabra;
-      if (junto.length <= a || !actual) salida[salida.length - 1] = junto;
-      else salida.push(palabra);
+      const trozos = palabra.match(new RegExp(`.{1,${Math.max(a, 1)}}`, 'gu')) ?? [''];
+      trozos.forEach((trozo, k) => {
+        const actual = salida[salida.length - 1];
+        const junto = actual ? `${actual} ${trozo}` : trozo;
+        if (k === 0 && (junto.length <= a || !actual)) salida[salida.length - 1] = junto;
+        else if (!actual) salida[salida.length - 1] = trozo;
+        else salida.push(trozo);
+      });
     }
     return salida;
   };
+  const parrafo = (texto: string, a: number) => envolver(texto, a).forEach((r) => doc.linea(r));
 
   doc.alinear('centro');
-  doc.negrita().grande(true, false).linea(`#${venta.resumen.numero}`);
-  doc.negrita().grande(true, false).parrafo((c.negocio.nombre || 'Panadería Eduardo').toUpperCase(), ancho);
-  alto().linea('Solicitud de producción');
-  doc.avanzar().negrita().grande().linea(`** ${area.toUpperCase()} **`);
-  alto();
-  doc.alinear('izquierda').avanzar().parrafo('Mostrador', ancho)
-    .parrafo('Sin conexión', ancho)
-    .avanzar().linea(`${dos(ahora.getDate())}-${dos(ahora.getMonth() + 1)}-${ahora.getFullYear()}`)
-    .alinear('derecha').linea(`${dos(ahora.getHours())}:${dos(ahora.getMinutes())}`).alinear('izquierda')
-    .normal().separador('=');
-  alto();
-  if (venta.resumen.cliente) doc.avanzar().alinear('centro').linea(venta.resumen.cliente).alinear('izquierda');
-  doc.avanzar().linea(`${rellenar('CANT', cCant)}DESCRIPCIÓN`);
+  doc.negrita().linea(`#${venta.resumen.numero}`).normal();
+  doc.negrita().grande(true, false);
+  parrafo((c.negocio.nombre || 'Panadería Eduardo').toUpperCase(), ancho);
+  doc.normal().linea('Solicitud de producción');
+  // En doble ancho caben la mitad de letras por renglón
+  doc.avanzar().negrita().grande();
+  parrafo(`** ${area.toUpperCase()} **`, Math.floor(ancho / 2));
+  doc.normal().alinear('izquierda').avanzar().negrita();
+  parrafo('Mostrador', ancho);
+  doc.normal();
+  parrafo('Sin conexión', ancho);
+  // Fecha a la izquierda y hora a la derecha en el mismo renglón
+  const fecha = `${dos(ahora.getDate())}-${dos(ahora.getMonth() + 1)}-${ahora.getFullYear()}`;
+  const horaTexto = `${dos(ahora.getHours())}:${dos(ahora.getMinutes())}`;
+  doc.linea(fecha + ' '.repeat(Math.max(ancho - fecha.length - horaTexto.length, 1)) + horaTexto).separador('=');
+  if (venta.resumen.cliente) {
+    doc.alinear('centro').negrita();
+    parrafo(venta.resumen.cliente, ancho);
+    doc.normal().alinear('izquierda');
+  }
+  doc.negrita().linea(`${rellenar('CANT', cCant)}DESCRIPCIÓN`).normal();
 
   for (const l of lineas) {
-    const unidad = l.unidad && l.unidad !== 'u' ? ` ${l.unidad}` : '';
-    envolver(l.nombre, cDesc).forEach((texto, i) => doc.linea(rellenar(i === 0 ? cantidadComanda(l.cantidad) + unidad : '', cCant) + texto));
+    envolver(l.nombre, cDesc).forEach((texto, i) => doc.linea(rellenar(i === 0 ? cantidadDe(l) : '', cCant) + texto));
     for (const nota of l.extras) {
       envolver(nota, cDesc - 2).forEach((texto, i) => doc.linea(' '.repeat(cCant) + (i === 0 ? '* ' : '  ') + texto));
     }

@@ -1,12 +1,13 @@
 // Filtro de fechas de las listas (compras, gastos, ventas, cierres, kárdex): atajos
 // (Hoy, 7 días, Este mes…) y «Elegir fechas» con un calendario para un rango libre.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Boton, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { fecha, hoy } from '@/lib/formato';
+import { useSesion } from '@/lib/sesion';
 
 export type Rango = { clave: string; desde: string; hasta: string };
 
@@ -44,13 +45,25 @@ export const textoRango = (r: Rango) => {
   return r.desde === r.hasta ? fecha(r.desde) : `${fecha(r.desde)} al ${fecha(r.hasta)}`;
 };
 
+// Sin «historial.ver_todo» (meseros) los historiales llegan solo hasta 7 días atrás (el servidor también lo limita)
+const ATAJOS_LIMITADOS = ['hoy', 'ayer', '7'];
+
 export function FiltroFechas({ valor, onCambio }: { valor: Rango; onCambio: (r: Rango) => void }) {
+  const { puede } = useSesion();
   const [eligiendo, setEligiendo] = useState(false);
+  const minimo = puede('historial.ver_todo') ? undefined : hoy(-6);
+  const atajos = minimo ? ATAJOS.filter((a) => ATAJOS_LIMITADOS.includes(a.clave)) : ATAJOS;
   const propio = valor.clave === 'otro';
+
+  // Si la pantalla empieza con «Este mes» o «30 días», al mesero se le cambia a «7 días»
+  useEffect(() => {
+    if (minimo && valor.desde < minimo) onCambio(rangoDe('7'));
+  }, [minimo, valor.desde, onCambio]);
+
   return (
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={e.fila}>
-        {ATAJOS.map((a) => (
+        {atajos.map((a) => (
           <Pressable key={a.clave} onPress={() => onCambio(rangoDe(a.clave))} style={[e.chip, valor.clave === a.clave && e.chipActivo]}>
             <Text style={[e.chipTexto, valor.clave === a.clave && { color: '#fff' }]}>{a.texto}</Text>
           </Pressable>
@@ -60,7 +73,7 @@ export function FiltroFechas({ valor, onCambio }: { valor: Rango; onCambio: (r: 
         </Pressable>
       </ScrollView>
       {eligiendo && (
-        <Calendario inicial={valor} onCerrar={() => setEligiendo(false)}
+        <Calendario inicial={valor} minimo={minimo} onCerrar={() => setEligiendo(false)}
           onAplicar={(desde, hasta) => { setEligiendo(false); onCambio({ clave: 'otro', desde, hasta }); }} />
       )}
     </>
@@ -172,7 +185,8 @@ const DIAS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
 
 // Primer toque: desde; segundo: hasta (si es anterior, se invierten). Las fechas futuras no se eligen
 // (con «futuro», al revés: solo hoy en adelante, para fechas de entrega).
-function Calendario({ inicial, onCerrar, onAplicar, unDia, futuro: haciaAdelante }: { inicial: Rango; onCerrar: () => void; onAplicar: (desde: string, hasta: string) => void; unDia?: boolean; futuro?: boolean }) {
+// «minimo»: el día más antiguo que se puede elegir (los meseros, 7 días atrás).
+function Calendario({ inicial, onCerrar, onAplicar, unDia, futuro: haciaAdelante, minimo }: { inicial: Rango; onCerrar: () => void; onAplicar: (desde: string, hasta: string) => void; unDia?: boolean; futuro?: boolean; minimo?: string }) {
   const [desde, setDesde] = useState<string | null>(inicial.desde);
   const [hasta, setHasta] = useState<string | null>(inicial.hasta);
   const [mes, setMes] = useState(() => {
@@ -196,7 +210,8 @@ function Calendario({ inicial, onCerrar, onAplicar, unDia, futuro: haciaAdelante
   ];
   const fin = hasta ?? desde;
   const siguienteBloqueado = !haciaAdelante && aTexto(new Date(mes.getFullYear(), mes.getMonth() + 1, 1)) > limite;
-  const anteriorBloqueado = !!haciaAdelante && aTexto(new Date(mes.getFullYear(), mes.getMonth(), 0)) < limite;
+  const finMesAnterior = aTexto(new Date(mes.getFullYear(), mes.getMonth(), 0));
+  const anteriorBloqueado = (!!haciaAdelante && finMesAnterior < limite) || (!!minimo && finMesAnterior < minimo);
 
   return (
     <Ventana visible titulo={unDia ? 'Elegir fecha' : 'Elegir fechas'}
@@ -220,7 +235,8 @@ function Calendario({ inicial, onCerrar, onAplicar, unDia, futuro: haciaAdelante
       <View style={e.grilla}>
         {celdas.map((dia, i) => {
           if (!dia) return <View key={`h${i}`} style={e.celda} />;
-          const futuro = haciaAdelante ? dia < limite : dia > limite; // el día que no se puede elegir
+          // el día que no se puede elegir
+          const futuro = (haciaAdelante ? dia < limite : dia > limite) || (!!minimo && dia < minimo);
           const extremo = dia === desde || dia === fin;
           const dentro = !!desde && !!fin && dia > desde && dia < fin;
           return (

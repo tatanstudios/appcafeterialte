@@ -18,7 +18,8 @@ import { ESTADO_VENTA } from '@/lib/operaciones';
 // Detalle de una venta: reimprimir el ticket, anularla (solo del turno abierto) o devolver productos (de cualquier día)
 export default function VentaDetalle() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { cajaId } = useSesion();
+  const { cajaId, puede } = useSesion();
+  const puedeAnular = puede('pos.anular');
   const [venta, setVenta] = useState<op.VentaDetalle | null>(null);
   const [anulando, setAnulando] = useState(false);
   const [motivo, setMotivo] = useState('');
@@ -92,9 +93,13 @@ export default function VentaDetalle() {
           {venta.estado === 'completada' && venta.detalles.some((d) => d.disponible > 0) && (
             <Boton estilo={{ flex: 1 }} titulo="Devolver productos" variante="contorno" onPress={() => setDevolviendo(true)} />
           )}
-          {venta.estado === 'completada' && <Boton estilo={{ flex: 1 }} titulo="Anular venta" variante="peligro" onPress={() => setAnulando(true)} />}
+          {/* Solo quien tiene «pos.anular» (el administrador) anula ventas: a los meseros no les sale */}
+          {venta.estado === 'completada' && puedeAnular && <Boton estilo={{ flex: 1 }} titulo="Anular venta" variante="peligro" onPress={() => setAnulando(true)} />}
         </View>
-        <Text style={e.suave}>Anular deshace una venta del turno abierto (un cobro equivocado). Devolver registra que el cliente regresó algo, aunque sea de otro día: el dinero sale del turno abierto.</Text>
+        <Text style={e.suave}>
+          {puedeAnular ? 'Anular deshace una venta del turno abierto (un cobro equivocado). ' : ''}
+          Devolver registra que el cliente regresó algo, aunque sea de otro día: el dinero sale del turno abierto.
+        </Text>
       </ScrollView>
 
       <Devolucion visible={devolviendo} venta={venta} onCerrar={() => setDevolviendo(false)} onListo={() => { setDevolviendo(false); cargar(); }} />

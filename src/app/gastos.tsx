@@ -41,6 +41,8 @@ export default function Gastos() {
   // Administrar categorías: null = cerrado; lista o formulario de una categoría
   const [admin, setAdmin] = useState<null | { lista: op.CategoriaGasto[]; form: { id?: number; nombre: string; descripcion: string; activo: boolean } | null }>(null);
   const puedeGastos = puede('gastos.ver') || puede('gastos.registrar');
+  const cambiaFecha = puede('gastos.cambiar_fecha');
+  const eligePago = puede('pagos.fuera_de_caja');
   const uuid = useRef(nuevoUuid());
 
   const [anulando, setAnulando] = useState<op.Gasto | null>(null);
@@ -92,20 +94,23 @@ export default function Gastos() {
       setMetodos(lista);
       setMetodoId((id) => id ?? lista.find((m) => m.tipo === 'efectivo')?.id ?? lista[0]?.id ?? null);
     }).catch(() => null);
-    op.getProveedores().then(setProveedores).catch(() => null);
-  }, [abierto]);
+    if (eligePago) op.getProveedores().then(setProveedores).catch(() => null);
+  }, [abierto, eligePago]);
   const metodo = metodos.find((m) => m.id === metodoId);
-  const faltaReferencia = !!metodo?.requiere_referencia && referencia.trim() === '';
+  const faltaReferencia = eligePago && !!metodo?.requiere_referencia && referencia.trim() === '';
 
   const guardar = async () => {
     if (!categoriaId) return avisar('Elige la categoría');
+    const deCaja = !eligePago || origen === 'caja';
     setGuardando(true);
     try {
       await op.registrarGasto({
-        uuid: uuid.current, categoria_id: categoriaId, descripcion: descripcion.trim(), monto: Number(monto), origen,
-        caja_id: origen === 'caja' ? cajaId ?? undefined : undefined, numero_documento: documento.trim() || undefined,
-        fecha: fechaGasto, metodo_pago_id: metodoId ?? undefined, referencia: referencia.trim() || undefined,
-        proveedor_id: proveedorId || undefined,
+        uuid: uuid.current, categoria_id: categoriaId, descripcion: descripcion.trim(), monto: Number(monto), origen: deCaja ? 'caja' : 'externo',
+        caja_id: deCaja ? cajaId ?? undefined : undefined, numero_documento: documento.trim() || undefined,
+        fecha: cambiaFecha ? fechaGasto : hoy(),
+        // Sin elegir forma de pago, el servidor pone efectivo
+        metodo_pago_id: eligePago ? metodoId ?? undefined : undefined, referencia: eligePago ? referencia.trim() || undefined : undefined,
+        proveedor_id: eligePago ? proveedorId || undefined : undefined,
       });
       uuid.current = nuevoUuid();
       setAbierto(false);
@@ -163,17 +168,23 @@ export default function Gastos() {
         <Campo etiqueta="Descripción" value={descripcion} onChangeText={setDescripcion} placeholder="Recibo de luz de octubre..." />
         <Campo etiqueta="Monto ($)" value={monto} onChangeText={setMonto} keyboardType="decimal-pad" placeholder="0.00" />
         <Text style={e.etiqueta}>Fecha</Text>
-        <SelectorFecha valor={fechaGasto} onCambio={setFechaGasto} />
+        {/* Sin «gastos.cambiar_fecha» (meseros) el gasto siempre es de hoy */}
+        {cambiaFecha
+          ? <SelectorFecha valor={fechaGasto} onCambio={setFechaGasto} />
+          : <Text style={e.titulo}>Hoy · {fecha(hoy())}</Text>}
         <Text style={e.etiqueta}>Se paga</Text>
-        <View style={e.opciones}>
-          {([['caja', 'Con dinero de la caja'], ['externo', 'Fuera de caja (banco, tarjeta)']] as const).map(([v, t]) => (
-            <Pressable key={v} onPress={() => setOrigen(v)} style={[e.opcion, origen === v && e.opcionActiva]}>
-              <Text style={[e.opcionTexto, origen === v && { color: '#fff' }]}>{t}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <Text style={e.suave}>{origen === 'caja' ? 'Sale de la gaveta del turno abierto y aparece en el cuadre como gasto.' : 'Pagado con banco, tarjeta del negocio u otra cuenta: no toca la caja.'}</Text>
-        {metodos.length > 0 && (
+        {/* Sin «pagos.fuera_de_caja» (meseros): siempre de la caja y en efectivo */}
+        {eligePago ? (
+          <View style={e.opciones}>
+            {([['caja', 'Con dinero de la caja'], ['externo', 'Fuera de caja (banco, tarjeta)']] as const).map(([v, t]) => (
+              <Pressable key={v} onPress={() => setOrigen(v)} style={[e.opcion, origen === v && e.opcionActiva]}>
+                <Text style={[e.opcionTexto, origen === v && { color: '#fff' }]}>{t}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : <Text style={e.titulo}>Con dinero de la caja · Efectivo</Text>}
+        <Text style={e.suave}>{origen === 'caja' || !eligePago ? 'Sale de la gaveta del turno abierto y aparece en el cuadre como gasto.' : 'Pagado con banco, tarjeta del negocio u otra cuenta: no toca la caja.'}</Text>
+        {eligePago && metodos.length > 0 && (
           <>
             <Text style={e.etiqueta}>Forma de pago</Text>
             <View style={e.opciones}>
@@ -185,10 +196,13 @@ export default function Gastos() {
             </View>
           </>
         )}
-        <Campo etiqueta={metodo?.requiere_referencia ? 'Referencia *' : 'Referencia (opcional)'} value={referencia} onChangeText={setReferencia} maxLength={100}
-          placeholder="N.º de transferencia o autorización" style={faltaReferencia ? { borderColor: C.peligro } : undefined} />
+        {eligePago && (
+          <Campo etiqueta={metodo?.requiere_referencia ? 'Referencia *' : 'Referencia (opcional)'} value={referencia} onChangeText={setReferencia} maxLength={100}
+            placeholder="N.º de transferencia o autorización" style={faltaReferencia ? { borderColor: C.peligro } : undefined} />
+        )}
         <Campo etiqueta="N.º de factura o recibo (opcional)" value={documento} onChangeText={setDocumento} maxLength={50} />
-        {proveedores.length > 0 && (
+        {/* El mesero no liga el gasto a un proveedor (solo quien tiene «pagos.fuera_de_caja», el admin) */}
+        {eligePago && proveedores.length > 0 && (
           <>
             <Text style={e.etiqueta}>Proveedor (opcional)</Text>
             <OpcionesBuscables opciones={[{ valor: 0, texto: 'Sin proveedor' }, ...proveedores.map((p) => ({ valor: p.id, texto: p.nombre }))]}

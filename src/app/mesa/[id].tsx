@@ -155,6 +155,25 @@ export default function TerminalMesa() {
   // ── Abrir la mesa ───────────────────────────────────────────
   const abrir = () => hacer(() => srv.abrirTerminal(terminalId));
 
+  // Al tocar una mesa libre se abre sola y entra directo a los productos. Solo una vez por
+  // visita: si la mesa ya tuvo orden (se cobró y quedó libre), no se vuelve a abrir.
+  const yaTuvoOrden = useRef(false);
+  useEffect(() => {
+    if (orden) { yaTuvoOrden.current = true; return; }
+    if (!cargado || yaTuvoOrden.current || cobrada) return;
+    yaTuvoOrden.current = true;
+    abrir();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cargado, orden, cobrada]);
+
+  // Si se sale sin agregar nada, la mesa vuelve a quedar libre (no queda «ocupada» vacía)
+  const ordenActual = useRef<Orden | null>(null);
+  useEffect(() => { ordenActual.current = orden; }, [orden]);
+  useEffect(() => () => {
+    const o = ordenActual.current;
+    if (o && o.estado === 'abierta' && o.tickets.every((t) => t.items.length === 0)) srv.cerrarOrden(o.id).catch(() => null);
+  }, []);
+
   // ── Productos ───────────────────────────────────────────────
   const productos = useMemo(() => {
     const t = sinTildes(busqueda.trim());
@@ -166,6 +185,8 @@ export default function TerminalMesa() {
   const agregar = async (item: ItemNuevo) => {
     if (!orden) return;
     setConExtras(null);
+    // Agregado: el buscador queda limpio para el siguiente producto
+    setBusqueda('');
     porAgregar.current.push({ item, ticketId });
     if (agregando.current) return; // ya hay un envío en curso: al terminar manda lo que se juntó
     agregando.current = true;
@@ -345,22 +366,21 @@ export default function TerminalMesa() {
   // Igual que el servidor: primero se redondea el descuento y luego se resta
   const conDescuento = (bruto: number) => (descuento ? Math.round((bruto - Math.round(bruto * descuento) / 100) * 100) / 100 : bruto);
 
-  const abrirCobro = (soloSeleccion: boolean, todaLaMesa = false) => {
+  // Se cobra la cuenta completa (o toda la mesa), nunca producto por producto, y solo
+  // cuando ya se envió todo: primero las comandas, después el cobro (el servidor también lo exige)
+  const sinEnviarCuenta = ticket?.items.filter((i) => i.estado === 'pendiente').length ?? 0;
+  const abrirCobro = (todaLaMesa = false) => {
     if (!cajaId) return avisar('Elige la caja de esta tablet', 'Ve a Caja para elegirla.');
     setMas(false);
     if (todaLaMesa && orden) {
+      if (orden.totales.por_enviar > 0) return avisar('Primero envía las comandas', `Hay ${orden.totales.por_enviar} producto(s) sin enviar en la mesa.`);
       setCobro({ titulo: 'Cobrar toda la mesa', total: orden.totales.por_cobrar, ticketId: null });
       uuidCobro.current = nuevoUuid();
       return;
     }
     if (!ticket) return;
-    if (soloSeleccion) {
-      const items = ticket.items.filter((i) => seleccion.includes(i.id) && !i.pagado);
-      if (items.length === 0) return avisar('Selecciona los productos a cobrar', 'Tócalos en la cuenta para marcarlos.');
-      setCobro({ titulo: `Cobrar ${items.length} producto(s)`, total: items.reduce((t, i) => t + i.subtotal, 0), ticketId: ticket.id, itemIds: items.map((i) => i.id) });
-    } else {
-      setCobro({ titulo: `Cobrar ${ticket.nombre}`, total: ticket.por_cobrar, ticketId: ticket.id });
-    }
+    if (sinEnviarCuenta > 0) return avisar('Primero envía las comandas', `${ticket.nombre} tiene ${sinEnviarCuenta} producto(s) sin enviar. Toca «Enviar» y después cobra.`);
+    setCobro({ titulo: `Cobrar ${ticket.nombre}`, total: ticket.por_cobrar, ticketId: ticket.id });
     uuidCobro.current = nuevoUuid();
   };
 
@@ -446,13 +466,14 @@ export default function TerminalMesa() {
     }} />
   );
 
+  // Mientras se abre sola (o si falló al abrir): el botón queda para reintentar
   if (!orden) {
     return (
       <SafeAreaView style={[e.pantalla, e.centro]}>
         {ventanaCobrada}
         <View style={e.abrir}>
           <Text style={e.titulo}>{terminal?.nombre}</Text>
-          <Text style={e.suave}>Mesa libre</Text>
+          <Text style={e.suave}>{ocupado ? 'Abriendo la mesa...' : 'Mesa libre'}</Text>
           <Boton titulo={`Abrir ${terminal?.nombre ?? 'mesa'}`} variante="exito" onPress={abrir} cargando={ocupado} />
           <Boton titulo="Volver" variante="contorno" onPress={() => router.back()} />
         </View>
@@ -601,11 +622,12 @@ export default function TerminalMesa() {
           <Text style={e.descuento}>Descuento {descuento}% en el próximo cobro · tocar para quitar</Text>
         </Pressable>
       ) : null}
-      {seleccion.length > 0 && <Text style={e.seleccion}>{seleccion.length} seleccionado(s) · usa «Más» para moverlos, entregarlos o cobrarlos</Text>}
+      {seleccion.length > 0 && <Text style={e.seleccion}>{seleccion.length} seleccionado(s) · usa «Más» para moverlos o entregarlos</Text>}
+      {sinEnviarCuenta > 0 && ticket && ticket.por_cobrar > 0 && <Text style={e.seleccion}>Envía las comandas para poder cobrar</Text>}
 
       <View style={e.acciones}>
         <Boton estilo={{ flex: 1 }} titulo={`Enviar (${orden.totales.por_enviar})`} onPress={() => enviar()} deshabilitado={orden.totales.por_enviar === 0 || ocupado} />
-        <Boton estilo={{ flex: 1 }} titulo="Cobrar" variante="exito" onPress={() => abrirCobro(false)} deshabilitado={!ticket || ticket.por_cobrar <= 0 || ocupado} />
+        <Boton estilo={{ flex: 1 }} titulo="Cobrar" variante="exito" onPress={() => abrirCobro()} deshabilitado={!ticket || ticket.por_cobrar <= 0 || sinEnviarCuenta > 0 || ocupado} />
         <Boton titulo="Más" variante="contorno" onPress={() => setMas(true)} />
       </View>
     </View>
@@ -618,7 +640,7 @@ export default function TerminalMesa() {
         <View style={{ flex: 1 }}>
           <Text style={e.titulo}>{orden.terminal.nombre}</Text>
           <Text style={e.suave}>
-            {orden.usuario} · {transcurrido(orden.abierta_at, ahora)}
+            {orden.usuario} · {orden.enviada_at ? transcurrido(orden.enviada_at, ahora) : 'sin enviar'}
             {pagadas.length > 0 ? ` · ${pagadas.length} cuenta(s) pagada(s)` : ''}
           </Text>
         </View>
@@ -669,20 +691,20 @@ export default function TerminalMesa() {
           </View>
         )}
         <Campo etiqueta="Motivo" value={motivo} onChangeText={setMotivo} placeholder="El cliente cambió de opinión..." maxLength={200} />
-        <Text style={e.suave}>Sale un aviso CANCELADO en su área. Pide el PIN del administrador.</Text>
+        <Text style={e.suave}>Sale un aviso CANCELADO en su área. Pide el código de seguridad del administrador.</Text>
       </Ventana>
 
       <Ventana visible={!!anulando} titulo={`Anular comanda #${anulando?.numero ?? ''}`} subtitulo={`${anulando?.area ?? 'General'} · se cancela lo que no se ha cobrado`}
         onCerrar={() => setAnulando(null)} ancho={460}
         pie={<Boton estilo={{ flex: 1 }} titulo="Anular comanda" variante="peligro" onPress={anularComanda} cargando={ocupado} deshabilitado={motivo.trim().length < 3} />}>
         <Campo etiqueta="Motivo" value={motivo} onChangeText={setMotivo} placeholder="Se envió a la mesa equivocada..." maxLength={200} />
-        <Text style={e.suave}>Sale un aviso CANCELADO en su área. Pide el PIN del administrador.</Text>
+        <Text style={e.suave}>Sale un aviso CANCELADO en su área. Pide el código de seguridad del administrador.</Text>
       </Ventana>
 
       <IngredientesModal visible={!!ajustando} titulo={ajustando?.nombre ?? ''} receta={ajustando ? recetaDe(ajustando.producto_id) : []}
         actuales={ajustando?.ajustes ?? []} guardando={ocupado} onCerrar={() => setAjustando(null)} onGuardar={guardarAjustes} />
 
-      <Ventana visible={pidiendoDescuento} titulo="Descuento" subtitulo="Porcentaje sobre el próximo cobro. Si pasa del máximo permitido, se pide el PIN del administrador."
+      <Ventana visible={pidiendoDescuento} titulo="Descuento" subtitulo="Porcentaje sobre el próximo cobro. Si pasa del máximo permitido, se pide el código de seguridad del administrador."
         onCerrar={() => setPidiendoDescuento(false)} ancho={420}
         pie={<Boton estilo={{ flex: 1 }} titulo="Aplicar" deshabilitado={!(Number(textoDescuento) > 0 && Number(textoDescuento) <= 100)}
           onPress={() => { setDescuento(Number(textoDescuento)); setPidiendoDescuento(false); }} />}>
@@ -717,7 +739,6 @@ export default function TerminalMesa() {
               <Boton titulo={`Enviar solo ${porEnviarSeleccion.length === seleccion.length ? 'lo seleccionado' : `${porEnviarSeleccion.length} sin enviar`}`}
                 onPress={() => enviar(porEnviarSeleccion)} />
             )}
-            <Boton titulo="Cobrar solo lo seleccionado" variante="exito" onPress={() => abrirCobro(true)} />
             <Boton titulo="Marcar entregados" variante="contorno" onPress={entregarSeleccion} />
             {abiertas.filter((t) => t.id !== ticketId).map((t) => (
               <Boton key={t.id} titulo={`Mover a ${t.nombre}`} variante="contorno" onPress={() => moverA(t.id)} />
@@ -725,19 +746,20 @@ export default function TerminalMesa() {
             <Boton titulo="Mover a una cuenta nueva" variante="contorno" onPress={moverANueva} />
           </>
         )}
+        {/* El nombre de la cuenta se cambia dejándola presionada */}
         <Text style={e.grupo}>Cuenta y mesa</Text>
-        {ticket && !pagadaVista && (
-          <Boton titulo={`Cambiar nombre de ${ticket.nombre}`} variante="contorno"
-            onPress={() => { setMas(false); setRenombrando({ id: ticket.id, nombre: ticket.nombre }); }} />
-        )}
         {ticket && !pagadaVista && abiertas.length > 1 && (
           <Boton titulo={`Borrar ${ticket.nombre}`} variante="peligro" onPress={borrarCuenta} />
         )}
         {abiertas.filter((t) => t.por_cobrar > 0).length > 1 && (
-          <Boton titulo={`Cobrar toda la mesa · ${dinero(orden.totales.por_cobrar)}`} variante="exito" onPress={() => abrirCobro(false, true)} />
+          <Boton titulo={`Cobrar toda la mesa · ${dinero(orden.totales.por_cobrar)}`} variante="exito" onPress={() => abrirCobro(true)}
+            deshabilitado={orden.totales.por_enviar > 0} />
         )}
-        <Boton titulo={descuento ? `Descuento ${descuento}% (cambiar)` : 'Descuento'} variante="contorno"
-          onPress={() => { setMas(false); setTextoDescuento(descuento ? String(descuento) : ''); setPidiendoDescuento(true); }} />
+        {/* Sin «pos.descuento» (meseros) no se ofrece descuento */}
+        {puede('pos.descuento') && (
+          <Boton titulo={descuento ? `Descuento ${descuento}% (cambiar)` : 'Descuento'} variante="contorno"
+            onPress={() => { setMas(false); setTextoDescuento(descuento ? String(descuento) : ''); setPidiendoDescuento(true); }} />
+        )}
         <Boton titulo={`Precuenta de ${ticket?.nombre ?? 'la cuenta'}`} variante="contorno" onPress={() => precuenta(ticketId)} deshabilitado={!ticket} />
         {abiertas.length > 1 && <Boton titulo="Precuenta de toda la mesa" variante="contorno" onPress={() => precuenta(null)} />}
         <Boton titulo={`Comandas enviadas (${orden.comandas.length})`} variante="contorno" onPress={() => { setMas(false); setVerComandas(true); }} />
