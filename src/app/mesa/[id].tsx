@@ -74,6 +74,8 @@ export default function TerminalMesa() {
   const porAgregar = useRef<{ item: ItemNuevo; ticketId: number | null }[]>([]);
   const agregando = useRef(false);
   const [ahora, setAhora] = useState(() => Date.now());
+  // Productos marcados para moverlos a otra cuenta (separar cuentas)
+  const [seleccion, setSeleccion] = useState<number[]>([]);
 
   const aplicar = useCallback((o: Orden | null) => {
     setOrden(o);
@@ -83,6 +85,7 @@ export default function TerminalMesa() {
       const abiertas = o.tickets.filter((t) => t.estado === 'abierto');
       return abiertas.some((t) => t.id === actual) ? actual : abiertas[0]?.id ?? null;
     });
+    setSeleccion((sel) => sel.filter((i) => o.tickets.some((t) => t.items.some((it) => it.id === i && !it.pagado))));
   }, []);
 
   // Al tocar una mesa libre se abre sola y entra directo a los productos, sin mostrar la
@@ -272,6 +275,11 @@ export default function TerminalMesa() {
   const pagadaVista = verPagada ? orden?.tickets.find((t) => t.id === verPagada && t.estado === 'pagado') ?? null : null;
   const ticket = pagadaVista ?? orden?.tickets.find((t) => t.id === ticketId) ?? null;
   const itemsVisibles = ticket?.items.filter((i) => i.estado !== 'cancelado') ?? [];
+  // Tocar un producto lo marca para moverlo a otra cuenta (lo pagado no se mueve)
+  const alternar = (i: ItemOrden) => {
+    if (i.pagado) return;
+    setSeleccion((s) => (s.includes(i.id) ? s.filter((x) => x !== i.id) : [...s, i.id]));
+  };
 
   const cambiarCantidad = (i: ItemOrden, delta: number) => {
     if (i.pagado) return;
@@ -332,6 +340,21 @@ export default function TerminalMesa() {
     else if (imp.errores.length) avisar('Algunas comandas no se imprimieron', imp.errores.join('\n'));
   };
 
+  // Separar cuentas: lo marcado pasa a otra cuenta de la misma mesa
+  const moverA = async (destino: number) => {
+    if (!orden || seleccion.length === 0) return;
+    setMas(false);
+    const res = await hacer(() => srv.moverItems(orden.id, seleccion, destino));
+    if (res) { setSeleccion([]); setTicketId(destino); }
+  };
+
+  const moverANueva = async () => {
+    if (!orden || seleccion.length === 0) return;
+    setMas(false);
+    const nueva = await hacer(() => srv.crearTicket(orden.id));
+    if (nueva?.ticket_id) await moverA(nueva.ticket_id);
+  };
+
   const nuevaCuenta = async () => {
     if (!orden) return;
     const res = await hacer(() => srv.crearTicket(orden.id));
@@ -384,6 +407,7 @@ export default function TerminalMesa() {
       });
       setCobro(null);
       setDescuento(null);
+      setSeleccion([]);
       // El ticket sale en la térmica de la caja; imprimir nunca frena el cobro
       srv.imprimirTicketVenta(res.venta.id, cajaId).catch(() => null);
       const libre = res.orden.estado === 'cerrada';
@@ -537,6 +561,7 @@ export default function TerminalMesa() {
             <Pressable key={t.id} style={[e.cuenta, activa && e.cuentaActiva]}
               onLongPress={() => !pagada && setRenombrando({ id: t.id, nombre: t.nombre })} delayLongPress={400}
               onPress={() => {
+                setSeleccion([]);
                 if (pagada) setVerPagada(t.id);
                 else { setVerPagada(null); setTicketId(t.id); }
               }}>
@@ -565,9 +590,10 @@ export default function TerminalMesa() {
         ListEmptyComponent={<Text style={[e.suave, { padding: 16, textAlign: 'center' }]}>Toca un producto para agregarlo a esta cuenta. Deja presionada la cuenta para cambiarle el nombre.</Text>}
         renderItem={({ item: i }) => {
           const est = ESTADOS_ITEM[i.estado];
-          // Los productos no se seleccionan: se envía y se cobra la cuenta completa
+          // Tocar marca el producto para moverlo a otra cuenta (separar cuentas)
+          const elegido = seleccion.includes(i.id);
           return (
-            <View style={[e.linea, i.pagado && { opacity: 0.5 }]}>
+            <Pressable onPress={() => alternar(i)} style={[e.linea, elegido && e.lineaElegida, i.pagado && { opacity: 0.5 }]}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={e.lineaNombre}>{cantidad(i.cantidad)} × {i.nombre}</Text>
                 {i.modificadores.length > 0 && <Text style={e.suave}>{i.modificadores.map((m) => `+ ${textoModificador(m)}`).join(' · ')}</Text>}
@@ -600,7 +626,7 @@ export default function TerminalMesa() {
                   <Pressable onPress={() => pedirCancelar(i)} hitSlop={8}><Text style={e.quitar}>Cancelar</Text></Pressable>
                 ) : null}
               </View>
-            </View>
+            </Pressable>
           );
         }}
       />
@@ -614,6 +640,7 @@ export default function TerminalMesa() {
           <Text style={e.descuento}>Descuento {descuento}% en el próximo cobro · tocar para quitar</Text>
         </Pressable>
       ) : null}
+      {seleccion.length > 0 && <Text style={e.seleccion}>{seleccion.length} seleccionado(s) · usa «Más» para moverlos a otra cuenta</Text>}
       {sinEnviarCuenta > 0 && ticket && ticket.por_cobrar > 0 && <Text style={e.seleccion}>Envía las comandas para poder cobrar</Text>}
 
       <View style={e.acciones}>
@@ -723,6 +750,15 @@ export default function TerminalMesa() {
       </Ventana>
 
       <Ventana visible={mas} titulo="Más opciones" onCerrar={() => setMas(false)} ancho={480}>
+        {seleccion.length > 0 && (
+          <>
+            <Text style={e.grupo}>Mover lo seleccionado ({seleccion.length})</Text>
+            {abiertas.filter((t) => t.id !== ticketId).map((t) => (
+              <Boton key={t.id} titulo={`Mover a ${t.nombre}`} variante="contorno" onPress={() => moverA(t.id)} />
+            ))}
+            <Boton titulo="Mover a una cuenta nueva" variante="contorno" onPress={moverANueva} />
+          </>
+        )}
         {/* El nombre de la cuenta se cambia dejándola presionada */}
         <Text style={e.grupo}>Cuenta y mesa</Text>
         {ticket && !pagadaVista && abiertas.length > 1 && (
@@ -849,6 +885,7 @@ const e = StyleSheet.create({
   totales: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTopWidth: 1, borderColor: C.borde },
   total: { fontSize: 24, fontWeight: '800', color: C.texto },
   seleccion: { fontSize: 13, color: C.primario },
+  lineaElegida: { borderColor: C.primario, backgroundColor: '#EFF6FF' },
   acciones: { flexDirection: 'row', gap: 8 },
   comanda: { borderWidth: 1, borderColor: C.borde, borderLeftWidth: 5, borderRadius: radio, padding: 12, gap: 6 },
   comandaItem: { fontSize: 15, color: C.texto },

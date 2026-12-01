@@ -231,7 +231,6 @@ function EntradaPorCategoria({ onCerrar, onListo }: { onCerrar: () => void; onLi
   const [productos, setProductos] = useState<op.Existencia[] | null>(null);
   const [categoria, setCategoria] = useState<string | null>(null);
   const [cantidades, setCantidades] = useState<Record<number, string>>({});
-  const [motivo, setMotivo] = useState('Ingreso del día');
   const [guardando, setGuardando] = useState(false);
   useEffect(() => { op.getExistencias({}).then(setProductos).catch((err) => avisar('No se pudo cargar', mensajeError(err))); }, []);
 
@@ -246,7 +245,8 @@ function EntradaPorCategoria({ onCerrar, onListo }: { onCerrar: () => void; onLi
     setGuardando(true);
     try {
       await op.registrarInventario({
-        fecha: hoy(), tipo: 'entrada', descripcion: motivo.trim(),
+        // Sin motivo que escribir: en el kárdex queda como «Entrada por categoría»
+        fecha: hoy(), tipo: 'entrada', descripcion: 'Entrada por categoría',
         items: conCantidad.map((p) => ({ producto_id: p.producto_id, cantidad: Number(cantidades[p.producto_id]) })),
       });
       avisar('Entrada registrada', `${conCantidad.length} producto(s) · ${cantidad(piezas)} en total.`);
@@ -259,9 +259,9 @@ function EntradaPorCategoria({ onCerrar, onListo }: { onCerrar: () => void; onLi
   };
 
   return (
-    <Ventana visible titulo="Entrada por categoría" subtitulo="Elige la categoría y escribe cuánto entra de cada producto." onCerrar={onCerrar} ancho={760}
+    <Ventana visible titulo="Entrada por categoría" subtitulo="Elige la categoría y escribe cuánto entra de cada producto." onCerrar={onCerrar} ancho={760} soloConX
       pie={<Boton estilo={{ flex: 1 }} titulo={conCantidad.length ? `Registrar entrada · ${conCantidad.length} producto(s)` : 'Escribe alguna cantidad'}
-        cargando={guardando} deshabilitado={!conCantidad.length || motivo.trim().length < 3} onPress={guardar} />}>
+        cargando={guardando} deshabilitado={!conCantidad.length} onPress={guardar} />}>
       {!productos ? <Text style={e.suave}>Cargando...</Text> : categorias.length === 0 ? (
         <Text style={e.suave}>Ningún producto con inventario tiene categoría. Asígnalas en Catálogo › Productos.</Text>
       ) : (
@@ -288,19 +288,6 @@ function EntradaPorCategoria({ onCerrar, onListo }: { onCerrar: () => void; onLi
             onChangeText={(t) => setCantidades((c) => ({ ...c, [p.producto_id]: t.replace(/[^0-9.]/g, '') }))} />
         </View>
       ))}
-      {categoria && (
-        <>
-          <Text style={e.etiqueta}>Motivo</Text>
-          <View style={e.chips}>
-            {['Ingreso del día', ...MOTIVOS_ENTRADA].map((m) => (
-              <Pressable key={m} onPress={() => setMotivo(m)} style={[e.chip, motivo === m && e.chipActivo]}>
-                <Text style={[e.chipTexto, motivo === m && { color: '#fff' }]}>{m}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Campo value={motivo} onChangeText={setMotivo} placeholder="U otro motivo..." />
-        </>
-      )}
     </Ventana>
   );
 }

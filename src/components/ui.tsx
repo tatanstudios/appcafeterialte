@@ -52,13 +52,15 @@ export function Campo({ etiqueta, ...props }: TextInputProps & { etiqueta?: stri
 }
 
 /** Ventana centrada sobre la pantalla. */
-export function Ventana({ visible, titulo, subtitulo, onCerrar, children, ancho = 520, pie }: {
-  visible: boolean; titulo: string; subtitulo?: string; onCerrar: () => void; children: ReactNode; ancho?: number; pie?: ReactNode;
+// soloConX: no se cierra al tocar afuera ni con el botón atrás de Android, solo con la ✕
+// (para formularios largos donde cerrarla por error haría perder lo escrito)
+export function Ventana({ visible, titulo, subtitulo, onCerrar, children, ancho = 520, pie, soloConX }: {
+  visible: boolean; titulo: string; subtitulo?: string; onCerrar: () => void; children: ReactNode; ancho?: number; pie?: ReactNode; soloConX?: boolean;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCerrar} supportedOrientations={['portrait', 'landscape']}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={soloConX ? () => null : onCerrar} supportedOrientations={['portrait', 'landscape']}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.velo}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCerrar} accessibilityLabel="Cerrar" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={soloConX ? undefined : onCerrar} accessibilityLabel={soloConX ? undefined : 'Cerrar'} />
         <View style={[s.ventana, { maxWidth: ancho }]}>
           <View style={s.ventanaCabecera}>
             <View style={{ flex: 1 }}>
