@@ -583,6 +583,11 @@ export interface Impresora {
 }
 export type ImpresoraDatos = Omit<Impresora, 'id' | 'cajas' | 'areas'>;
 export const getImpresoras = async () => (await api.get<{ data: Impresora[] }>('/admin/impresora/index')).data;
+// Qué secciones imprime el ticket de cierre de turno (incluida «Por comprar»): solo el administrador
+export const getTicketCierre = () =>
+  api.get<{ data: Record<string, boolean>; secciones: Record<string, string> }>('/configuracion/ticket-cierre');
+export const guardarTicketCierre = (datos: Record<string, boolean>) =>
+  api.put<{ message: string; data: Record<string, boolean> }>('/configuracion/ticket-cierre', datos);
 // «Dónde imprime cada cosa»: cada caja (tickets y cierres) y cada área (comandas) con su impresora (null = la predeterminada)
 export interface AsignacionesImpresoras {
   cajas: { id: number; nombre: string; impresora_id: number | null; activo: boolean }[];
