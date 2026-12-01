@@ -131,6 +131,9 @@ export default function Inventario() {
 const TITULOS: Record<Accion, string> = { entrada: 'Entrada de inventario', salida: 'Salida de inventario', ajuste: 'Ajustar a lo contado' };
 
 function Movimiento({ tipo, producto, onCerrar, onListo }: { tipo: Accion; producto: op.Existencia; onCerrar: () => void; onListo: () => void }) {
+  // Sin «inventario.entrada_completa» (el mesero) la entrada lleva solo cantidad y descripción
+  const { puede } = useSesion();
+  const sencilla = tipo === 'entrada' && !puede('inventario.entrada_completa');
   const [cant, setCant] = useState('');
   const [costo, setCosto] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -145,7 +148,7 @@ function Movimiento({ tipo, producto, onCerrar, onListo }: { tipo: Accion; produ
     try {
       await op.registrarInventario({
         fecha: hoy(), tipo, descripcion: motivo.trim(),
-        items: [{ producto_id: producto.producto_id, cantidad: valor, costo_unitario: tipo === 'entrada' && costo ? Number(costo) : undefined }],
+        items: [{ producto_id: producto.producto_id, cantidad: valor, costo_unitario: tipo === 'entrada' && !sencilla && costo ? Number(costo) : undefined }],
       });
       avisar('Inventario actualizado', tipo === 'ajuste'
         ? `${producto.producto}: queda en ${cantidad(valor)} ${producto.unidad ?? ''}`
@@ -169,18 +172,24 @@ function Movimiento({ tipo, producto, onCerrar, onListo }: { tipo: Accion; produ
           {Math.abs(diferencia) < 0.0001 ? 'Cuadra: no hay que ajustar' : `${diferencia < 0 ? 'Faltan' : 'Sobran'} ${cantidad(Math.abs(diferencia))} ${producto.unidad ?? ''} (${dinero(Math.abs(diferencia) * producto.costo_unitario)})`}
         </Text>
       )}
-      {tipo === 'entrada' && (
+      {tipo === 'entrada' && !sencilla && (
         <Campo etiqueta="Costo por unidad (opcional, entra al costo promedio)" value={costo} onChangeText={(t) => setCosto(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder={String(producto.costo_unitario)} />
       )}
-      <Text style={e.etiqueta}>Motivo</Text>
-      <View style={e.chips}>
-        {motivos.map((m) => (
-          <Pressable key={m} onPress={() => setMotivo(m)} style={[e.chip, motivo === m && e.chipActivo]}>
-            <Text style={[e.chipTexto, motivo === m && { color: '#fff' }]}>{m}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Campo value={motivo} onChangeText={setMotivo} placeholder="U otro motivo..." />
+      {sencilla ? (
+        <Campo etiqueta="Descripción" value={motivo} onChangeText={setMotivo} placeholder="¿Qué entró y de dónde vino?" />
+      ) : (
+        <>
+          <Text style={e.etiqueta}>Motivo</Text>
+          <View style={e.chips}>
+            {motivos.map((m) => (
+              <Pressable key={m} onPress={() => setMotivo(m)} style={[e.chip, motivo === m && e.chipActivo]}>
+                <Text style={[e.chipTexto, motivo === m && { color: '#fff' }]}>{m}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Campo value={motivo} onChangeText={setMotivo} placeholder="U otro motivo..." />
+        </>
+      )}
       {tipo !== 'entrada' && <Text style={e.suave}>Si el producto es ingrediente de una receta, bajarlo pide el código de seguridad del administrador.</Text>}
     </Ventana>
   );
