@@ -65,8 +65,7 @@ function TabletsImprimen({ hayDeTablet }: { hayDeTablet: boolean }) {
 
 // Lo que no salió (impresora apagada, sin papel, fuera del Wi-Fi): reintentar una o todas, o quitarlas.
 // Al reintentar vuelve a la cola y esta tablet la manda de inmediato; si vuelve a fallar, sigue en la lista.
-// Sin «impresoras.gestionar» (solo «impresoras.errores», el mesero) reintenta pero no quita de la lista.
-function ImpresionesConError({ onCerrar, puedeQuitar = true }: { onCerrar: () => void; puedeQuitar?: boolean }) {
+function ImpresionesConError({ onCerrar }: { onCerrar: () => void }) {
   const [lista, setLista] = useState<op.TrabajoImpresion[] | null>(null);
   const [ocupado, setOcupado] = useState<number | 'todas' | 'quitar' | null>(null);
 
@@ -107,7 +106,7 @@ function ImpresionesConError({ onCerrar, puedeQuitar = true }: { onCerrar: () =>
       avisar(r.message);
       cargar();
     } catch (err) {
-      avisar('No se pudo quitar', mensajeError(err));
+      avisar('No se pudo borrar', mensajeError(err));
     } finally {
       setOcupado(null);
     }
@@ -118,7 +117,7 @@ function ImpresionesConError({ onCerrar, puedeQuitar = true }: { onCerrar: () =>
     <Ventana visible titulo="Impresiones con error" subtitulo="Lo que no salió en la impresora" onCerrar={onCerrar} ancho={680}
       pie={ids.length > 0 ? (
         <View style={{ flexDirection: 'row', gap: 8, flex: 1 }}>
-          {puedeQuitar && <View style={{ flex: 1 }}><Boton titulo="Quitar todas" variante="contorno" cargando={ocupado === 'quitar'} deshabilitado={!!ocupado} onPress={() => quitar()} /></View>}
+          <View style={{ flex: 1 }}><Boton titulo="Borrar todas" variante="contorno" cargando={ocupado === 'quitar'} deshabilitado={!!ocupado} onPress={() => quitar()} /></View>
           <View style={{ flex: 2 }}><Boton titulo={`Reintentar todas (${ids.length})`} cargando={ocupado === 'todas'} deshabilitado={!!ocupado} onPress={() => reintentar(ids, 'todas')} /></View>
         </View>
       ) : undefined}>
@@ -133,7 +132,7 @@ function ImpresionesConError({ onCerrar, puedeQuitar = true }: { onCerrar: () =>
           </View>
           <View style={{ gap: 6 }}>
             <Boton titulo="Reintentar" chico cargando={ocupado === t.id} deshabilitado={!!ocupado} onPress={() => reintentar([t.id], t.id)} />
-            {puedeQuitar && <Boton titulo="Quitar" chico variante="contorno" deshabilitado={!!ocupado} onPress={() => quitar(t.id)} />}
+            <Boton titulo="Borrar" chico variante="contorno" deshabilitado={!!ocupado} onPress={() => quitar(t.id)} />
           </View>
         </View>
       ))}
@@ -159,7 +158,7 @@ export function ErroresImpresion() {
           <Text style={e.titulo}>Impresiones con error</Text>
           <Text style={e.suave}>
             Las comandas y tickets que no salieron (impresora apagada, sin papel o fuera del Wi-Fi). Revisa la impresora y
-            reintenta: vuelven a mandarse y, si salen, se quitan de la lista.
+            reintenta: vuelven a mandarse y, si salen, se quitan de la lista. Lo que ya no haga falta imprimir, bórralo.
           </Text>
           {conError === null ? <Text style={e.suave}>Revisando…</Text>
             : conError > 0 ? (
@@ -174,7 +173,7 @@ export function ErroresImpresion() {
           </View>
         </View>
       </View>
-      {verErrores && <ImpresionesConError puedeQuitar={false} onCerrar={() => { setVerErrores(false); contar(); }} />}
+      {verErrores && <ImpresionesConError onCerrar={() => { setVerErrores(false); contar(); }} />}
     </ScrollView>
   );
 }
