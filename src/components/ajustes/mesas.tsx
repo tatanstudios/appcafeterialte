@@ -94,7 +94,7 @@ export function MesasCocina() {
           <Pressable key={t.id} onPress={() => setTerminal({ item: t })} style={[e.fila, !t.activo && { opacity: 0.5 }]}>
             <View style={{ flex: 1 }}>
               <Text style={e.nombre}>{t.nombre}</Text>
-              <Text style={e.suave}>{TIPOS.find((x) => x.valor === t.tipo)?.texto}{t.zona ? ` · ${t.zona}` : ''}{t.capacidad ? ` · ${t.capacidad} personas` : ''}{t.caja ? ` · ${t.caja}` : ''}</Text>
+              <Text style={e.suave}>{TIPOS.find((x) => x.valor === t.tipo)?.texto}{t.zona ? ` · ${t.zona}` : ''}{t.caja ? ` · ${t.caja}` : ''}</Text>
             </View>
             {t.ocupada && <Etiqueta texto="Ocupada" fondo="#FCE7F3" color="#9D174D" />}
             {!t.activo && <Etiqueta texto="Inactiva" fondo="#E5E7EB" color="#374151" />}
@@ -147,7 +147,6 @@ function FormTerminal({ item, zonas, siguiente, onCerrar, onListo }: { item: op.
   const [nombre, setNombre] = useState(item?.nombre ?? '');
   const [tipo, setTipo] = useState<string>(item?.tipo ?? 'mesa');
   const [zona, setZona] = useState(item?.zona ?? '');
-  const [capacidad, setCapacidad] = useState(item?.capacidad ? String(item.capacidad) : '4');
   const [orden, setOrden] = useState(String(item?.orden ?? siguiente * 10));
   const [cajaId, setCajaId] = useState<number | null>(item?.caja_id ?? null);
   const [activo, setActivo] = useState(item?.activo ?? true);
@@ -159,7 +158,8 @@ function FormTerminal({ item, zonas, siguiente, onCerrar, onListo }: { item: op.
     setGuardando(true);
     try {
       const r = await op.guardarTerminal({
-        nombre: nombre.trim(), tipo, zona: zona.trim() || null, capacidad: capacidad ? Number(capacidad) : null,
+        // Sin «personas»: el negocio no usa la capacidad de las mesas (null = el servidor no la cambia)
+        nombre: nombre.trim(), tipo, zona: zona.trim() || null, capacidad: null,
         orden: Number(orden || 0), caja_id: tipo === 'caja' ? cajaId : null, activo,
       }, item?.id);
       avisar(r.message ?? 'Guardado');
@@ -184,10 +184,7 @@ function FormTerminal({ item, zonas, siguiente, onCerrar, onListo }: { item: op.
       )}
       <Campo etiqueta="Zona" value={zona} onChangeText={setZona} placeholder="Salón, Terraza..." maxLength={60} />
       {zonas.length > 0 && <Opciones opciones={zonas.map((z) => ({ valor: z, texto: z }))} valor={zona} onCambiar={setZona} />}
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={{ flex: 1 }}><Campo etiqueta="Personas" value={capacidad} onChangeText={(t) => setCapacidad(t.replace(/\D/g, ''))} keyboardType="number-pad" /></View>
-        <View style={{ flex: 1 }}><Campo etiqueta="Orden en el mapa" value={orden} onChangeText={(t) => setOrden(t.replace(/\D/g, ''))} keyboardType="number-pad" /></View>
-      </View>
+      <Campo etiqueta="Orden en el mapa" value={orden} onChangeText={(t) => setOrden(t.replace(/\D/g, ''))} keyboardType="number-pad" />
       {item && <Interruptor titulo="Activa" detalle={item.ocupada ? 'Tiene una orden abierta: ciérrala antes de desactivarla' : 'Si la apagas deja de salir en el mapa'} valor={activo} onCambiar={setActivo} />}
     </Ventana>
   );

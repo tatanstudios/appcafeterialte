@@ -32,6 +32,7 @@ export default function Inventario() {
   const [accion, setAccion] = useState<{ tipo: Accion; producto: op.Existencia } | null>(null);
   const [kardex, setKardex] = useState<op.Existencia | null>(null);
   const [contando, setContando] = useState(false);
+  const [porCategoria, setPorCategoria] = useState(false);
 
   const cargar = useCallback(() => {
     op.getExistencias({ estado, buscar: buscar.trim() || undefined })
@@ -50,16 +51,25 @@ export default function Inventario() {
     op.getTurnoCaja(cajaId).then((r) => setConTurno(!!r.turno)).catch(() => setConTurno(false));
   }, [cajaId]);
 
-  const registra = conTurno && puede('inventario.registrar');
+  // Cada acción tiene su permiso: el administrador decide en Roles y permisos si el mesero
+  // puede hacer entradas, salidas o ver el kárdex (ver existencias es «inventario.ver»)
+  const entra = conTurno && puede('inventario.registrar');
+  const saca = conTurno && puede('inventario.salidas');
   const ajusta = conTurno && puede('inventario.ajustar');
   const veKardex = puede('inventario.kardex');
+  const mueve = puede('inventario.registrar') || puede('inventario.salidas') || puede('inventario.ajustar');
   const enAlerta = (productos ?? []).filter((p) => p.bajo_minimo).length;
-  const tocable = registra || ajusta || veKardex;
+  const tocable = entra || saca || ajusta || veKardex;
 
   return (
     <SafeAreaView style={e.pantalla} edges={['top', 'left', 'right', 'bottom']}>
       <Encabezado titulo="Inventario" subtitulo={productos ? `${productos.length} producto(s) · ${enAlerta} en su mínimo` : undefined}
-        derecha={ajusta ? <Boton titulo="Conteo físico" chico variante="contorno" onPress={() => setContando(true)} /> : null} />
+        derecha={(entra || ajusta) ? (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {entra && <Boton titulo="Entrada por categoría" chico variante="contorno" onPress={() => setPorCategoria(true)} />}
+            {ajusta && <Boton titulo="Conteo físico" chico variante="contorno" onPress={() => setContando(true)} />}
+          </View>
+        ) : null} />
       <View style={e.filtros}>
         <TextInput style={e.buscar} value={buscar} onChangeText={setBuscar} placeholder="Buscar producto" placeholderTextColor={C.tenue} />
         <View style={e.chips}>
@@ -70,9 +80,9 @@ export default function Inventario() {
           ))}
         </View>
         {tocable
-          ? <Text style={e.suave}>Toca un producto para ver su kárdex o registrar una entrada, una salida o un ajuste.</Text>
-          : puede('inventario.registrar') && <Text style={e.suave}>Abre tu turno para registrar movimientos de inventario.</Text>}
-        {!conTurno && (puede('inventario.registrar') || puede('inventario.ajustar')) && veKardex && <Text style={e.suave}>Sin turno abierto solo se puede ver el kárdex.</Text>}
+          ? <Text style={e.suave}>Toca un producto para {[veKardex && 'ver su kárdex', entra && 'registrar una entrada', saca && 'una salida', ajusta && 'un ajuste'].filter(Boolean).join(', ')}.</Text>
+          : mueve && <Text style={e.suave}>Abre tu turno para registrar movimientos de inventario.</Text>}
+        {!conTurno && mueve && veKardex && <Text style={e.suave}>Sin turno abierto solo se puede ver el kárdex.</Text>}
       </View>
       {error ? <Text style={e.error}>{error}</Text> : null}
       <FlatList
@@ -102,8 +112,8 @@ export default function Inventario() {
         <Ventana visible titulo={elegido.producto} subtitulo={`Hay ${cantidad(elegido.stock_actual)} ${elegido.unidad ?? ''} · costo ${dinero(elegido.costo_unitario)}`}
           onCerrar={() => setElegido(null)} ancho={480}>
           {veKardex && <Boton titulo="Ver kárdex (entradas y salidas)" variante="contorno" onPress={() => { setKardex(elegido); setElegido(null); }} />}
-          {registra && <Boton titulo="+ Entrada (llegó sin compra)" variante="contorno" onPress={() => { setAccion({ tipo: 'entrada', producto: elegido }); setElegido(null); }} />}
-          {registra && <Boton titulo="− Salida (consumo, regalía, uso)" variante="contorno" onPress={() => { setAccion({ tipo: 'salida', producto: elegido }); setElegido(null); }} />}
+          {entra && <Boton titulo="+ Entrada (llegó sin compra)" variante="contorno" onPress={() => { setAccion({ tipo: 'entrada', producto: elegido }); setElegido(null); }} />}
+          {saca && <Boton titulo="− Salida (consumo, regalía, uso)" variante="contorno" onPress={() => { setAccion({ tipo: 'salida', producto: elegido }); setElegido(null); }} />}
           {ajusta && <Boton titulo="Ajustar a lo contado" variante="contorno" onPress={() => { setAccion({ tipo: 'ajuste', producto: elegido }); setElegido(null); }} />}
           <Text style={e.suave}>Lo vencido, quemado o dañado se registra en Producción › Mermas. Lo comprado, en Compras.</Text>
         </Ventana>
@@ -113,6 +123,7 @@ export default function Inventario() {
         onCerrar={() => setAccion(null)} onListo={() => { setAccion(null); cargar(); }} />}
       {kardex && <VerKardex producto={kardex} onCerrar={() => setKardex(null)} />}
       {contando && <Conteo onCerrar={() => setContando(false)} onListo={() => { setContando(false); cargar(); }} />}
+      {porCategoria && <EntradaPorCategoria onCerrar={() => setPorCategoria(false)} onListo={() => { setPorCategoria(false); cargar(); }} />}
     </SafeAreaView>
   );
 }
@@ -170,7 +181,7 @@ function Movimiento({ tipo, producto, onCerrar, onListo }: { tipo: Accion; produ
         ))}
       </View>
       <Campo value={motivo} onChangeText={setMotivo} placeholder="U otro motivo..." />
-      {tipo !== 'entrada' && <Text style={e.suave}>Si el producto es ingrediente de una receta, bajarlo pide el PIN de un encargado.</Text>}
+      {tipo !== 'entrada' && <Text style={e.suave}>Si el producto es ingrediente de una receta, bajarlo pide el código de seguridad del administrador.</Text>}
     </Ventana>
   );
 }
@@ -206,6 +217,88 @@ function VerKardex({ producto, onCerrar }: { producto: op.Existencia; onCerrar: 
             </View>
           ))}
           {datos.total_paginas > 1 && <Text style={e.suave}>Se muestran los 50 movimientos más recientes del periodo; el resto, en la web.</Text>}
+        </>
+      )}
+    </Ventana>
+  );
+}
+
+/**
+ * Entrada por categoría: se elige una categoría (por ejemplo «Pan»), salen sus productos y se
+ * escribe cuánto entra de cada uno. Se registra todo junto como una sola entrada de inventario.
+ */
+function EntradaPorCategoria({ onCerrar, onListo }: { onCerrar: () => void; onListo: () => void }) {
+  const [productos, setProductos] = useState<op.Existencia[] | null>(null);
+  const [categoria, setCategoria] = useState<string | null>(null);
+  const [cantidades, setCantidades] = useState<Record<number, string>>({});
+  const [motivo, setMotivo] = useState('Ingreso del día');
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => { op.getExistencias({}).then(setProductos).catch((err) => avisar('No se pudo cargar', mensajeError(err))); }, []);
+
+  const categorias = useMemo(() => [...new Set((productos ?? []).flatMap((p) => p.categorias))].sort((a, b) => a.localeCompare(b)), [productos]);
+  const deCategoria = useMemo(() => (productos ?? []).filter((p) => categoria && p.categorias.includes(categoria))
+    .sort((a, b) => a.producto.localeCompare(b.producto)), [productos, categoria]);
+  // Lo escrito se guarda aunque cambien de categoría: se registra todo lo que tenga cantidad
+  const conCantidad = (productos ?? []).filter((p) => Number(cantidades[p.producto_id] || 0) > 0);
+  const piezas = conCantidad.reduce((t, p) => t + Number(cantidades[p.producto_id]), 0);
+
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      await op.registrarInventario({
+        fecha: hoy(), tipo: 'entrada', descripcion: motivo.trim(),
+        items: conCantidad.map((p) => ({ producto_id: p.producto_id, cantidad: Number(cantidades[p.producto_id]) })),
+      });
+      avisar('Entrada registrada', `${conCantidad.length} producto(s) · ${cantidad(piezas)} en total.`);
+      onListo();
+    } catch (err) {
+      avisar('No se pudo registrar', mensajeError(err));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Ventana visible titulo="Entrada por categoría" subtitulo="Elige la categoría y escribe cuánto entra de cada producto." onCerrar={onCerrar} ancho={760}
+      pie={<Boton estilo={{ flex: 1 }} titulo={conCantidad.length ? `Registrar entrada · ${conCantidad.length} producto(s)` : 'Escribe alguna cantidad'}
+        cargando={guardando} deshabilitado={!conCantidad.length || motivo.trim().length < 3} onPress={guardar} />}>
+      {!productos ? <Text style={e.suave}>Cargando...</Text> : categorias.length === 0 ? (
+        <Text style={e.suave}>Ningún producto con inventario tiene categoría. Asígnalas en Catálogo › Productos.</Text>
+      ) : (
+        <View style={e.chips}>
+          {categorias.map((c) => {
+            const escritos = (productos ?? []).filter((p) => p.categorias.includes(c) && Number(cantidades[p.producto_id] || 0) > 0).length;
+            return (
+              <Pressable key={c} onPress={() => setCategoria(c)} style={[e.chip, categoria === c && e.chipActivo]}>
+                <Text style={[e.chipTexto, categoria === c && { color: '#fff' }]}>{c}{escritos ? ` (${escritos})` : ''}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      {categoria && deCategoria.length === 0 && <Text style={e.suave}>Esta categoría no tiene productos con inventario.</Text>}
+      {deCategoria.map((p) => (
+        <View key={p.producto_id} style={e.mov}>
+          <View style={{ flex: 1 }}>
+            <Text style={e.texto}>{p.producto}</Text>
+            <Text style={e.suave}>hay {cantidad(p.stock_actual)} {p.unidad ?? ''}</Text>
+          </View>
+          <TextInput style={[e.contado, Number(cantidades[p.producto_id] || 0) > 0 && { borderColor: C.exito }]} value={cantidades[p.producto_id] ?? ''}
+            keyboardType="decimal-pad" placeholder="0" placeholderTextColor={C.tenue}
+            onChangeText={(t) => setCantidades((c) => ({ ...c, [p.producto_id]: t.replace(/[^0-9.]/g, '') }))} />
+        </View>
+      ))}
+      {categoria && (
+        <>
+          <Text style={e.etiqueta}>Motivo</Text>
+          <View style={e.chips}>
+            {['Ingreso del día', ...MOTIVOS_ENTRADA].map((m) => (
+              <Pressable key={m} onPress={() => setMotivo(m)} style={[e.chip, motivo === m && e.chipActivo]}>
+                <Text style={[e.chipTexto, motivo === m && { color: '#fff' }]}>{m}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Campo value={motivo} onChangeText={setMotivo} placeholder="U otro motivo..." />
         </>
       )}
     </Ventana>

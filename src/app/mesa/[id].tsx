@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AvisosAgregado, useAvisosAgregado } from '@/components/avisosAgregado';
@@ -87,10 +87,26 @@ export default function TerminalMesa() {
     setSeleccion((sel) => sel.filter((i) => o.tickets.some((t) => t.items.some((it) => it.id === i && !it.pagado))));
   }, []);
 
+  // Al tocar una mesa libre se abre sola y entra directo a los productos, sin mostrar la
+  // pantalla de «Mesa libre» (se abre durante la carga). Solo una vez por visita: si la mesa
+  // ya tuvo orden (se cobró y quedó libre), no se vuelve a abrir.
+  const yaTuvoOrden = useRef(false);
   const cargar = useCallback(async () => {
     try {
       const res = await srv.getTerminal(terminalId);
       setTerminal(res.terminal);
+      if (!res.orden && !yaTuvoOrden.current) {
+        yaTuvoOrden.current = true;
+        try {
+          aplicar((await srv.abrirTerminal(terminalId)).orden ?? null);
+        } catch (e) {
+          // No se pudo abrir: queda la pantalla con el botón para reintentar
+          avisar('No se pudo abrir la mesa', mensajeError(e));
+          aplicar(null);
+        }
+        return;
+      }
+      if (res.orden) yaTuvoOrden.current = true;
       aplicar(res.orden);
     } catch (e) {
       avisar('No se pudo cargar la mesa', mensajeError(e));
@@ -155,24 +171,31 @@ export default function TerminalMesa() {
   // ── Abrir la mesa ───────────────────────────────────────────
   const abrir = () => hacer(() => srv.abrirTerminal(terminalId));
 
-  // Al tocar una mesa libre se abre sola y entra directo a los productos. Solo una vez por
-  // visita: si la mesa ya tuvo orden (se cobró y quedó libre), no se vuelve a abrir.
-  const yaTuvoOrden = useRef(false);
-  useEffect(() => {
-    if (orden) { yaTuvoOrden.current = true; return; }
-    if (!cargado || yaTuvoOrden.current || cobrada) return;
-    yaTuvoOrden.current = true;
-    abrir();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cargado, orden, cobrada]);
-
-  // Si se sale sin agregar nada, la mesa vuelve a quedar libre (no queda «ocupada» vacía)
+  // Si se sale sin agregar nada, la mesa vuelve a quedar libre (no queda «ocupada» vacía).
+  // Se libera ANTES de volver al mapa: si se hacía al cerrar la pantalla, el mapa se recargaba
+  // primero y la mesa salía roja unos segundos (y al volver a entrar rápido tomaba esa orden).
   const ordenActual = useRef<Orden | null>(null);
   useEffect(() => { ordenActual.current = orden; }, [orden]);
-  useEffect(() => () => {
+  const liberarSiVacia = useCallback(async () => {
     const o = ordenActual.current;
-    if (o && o.estado === 'abierta' && o.tickets.every((t) => t.items.length === 0)) srv.cerrarOrden(o.id).catch(() => null);
+    if (!o || o.estado !== 'abierta' || !o.tickets.every((t) => t.items.length === 0)) return;
+    ordenActual.current = null; // una sola vez, aunque toquen «volver» dos veces
+    await srv.cerrarOrden(o.id).catch(() => null);
   }, []);
+  const saliendo = useRef(false);
+  const salir = useCallback(async () => {
+    if (saliendo.current) return;
+    saliendo.current = true;
+    await liberarSiVacia();
+    router.back();
+  }, [liberarSiVacia]);
+  // Botón atrás de Android: igual que «‹ Mesas»
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { salir(); return true; });
+    return () => sub.remove();
+  }, [salir]);
+  // Respaldo si la pantalla se cierra por otro camino
+  useEffect(() => () => { liberarSiVacia(); }, [liberarSiVacia]);
 
   // ── Productos ───────────────────────────────────────────────
   const productos = useMemo(() => {
@@ -475,7 +498,7 @@ export default function TerminalMesa() {
           <Text style={e.titulo}>{terminal?.nombre}</Text>
           <Text style={e.suave}>{ocupado ? 'Abriendo la mesa...' : 'Mesa libre'}</Text>
           <Boton titulo={`Abrir ${terminal?.nombre ?? 'mesa'}`} variante="exito" onPress={abrir} cargando={ocupado} />
-          <Boton titulo="Volver" variante="contorno" onPress={() => router.back()} />
+          <Boton titulo="Volver" variante="contorno" onPress={salir} />
         </View>
       </SafeAreaView>
     );
@@ -636,7 +659,7 @@ export default function TerminalMesa() {
   return (
     <SafeAreaView style={e.pantalla} edges={['top', 'left', 'right', 'bottom']}>
       <View style={e.cabecera}>
-        <Boton titulo="‹ Mesas" variante="contorno" chico onPress={() => router.back()} />
+        <Boton titulo="‹ Mesas" variante="contorno" chico onPress={salir} />
         <View style={{ flex: 1 }}>
           <Text style={e.titulo}>{orden.terminal.nombre}</Text>
           <Text style={e.suave}>

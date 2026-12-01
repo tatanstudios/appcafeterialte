@@ -102,7 +102,7 @@ export default function Mesas() {
                     {o.por_enviar > 0 && <Text style={e.porEnviar}>{o.por_enviar} por enviar</Text>}
                   </>
                 ) : (
-                  <Text style={e.suave}>{t.zona ?? ''} · {t.capacidad} personas</Text>
+                  <Text style={e.suave}>{t.zona ?? ''}</Text>
                 )}
               </View>
             </Pressable>

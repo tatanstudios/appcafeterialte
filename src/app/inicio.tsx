@@ -99,7 +99,8 @@ export default function Inicio() {
             )}
           </Pressable>
           {puede('manuales.ver') && <Boton titulo="Manuales" variante="contorno" chico onPress={() => router.push('/manuales' as Href)} />}
-          <Boton titulo="Caja" variante="contorno" chico onPress={() => router.push('/caja')} />
+          {/* El mesero tiene su caja asignada: no la elige (abre su turno con «Abrir turno» del aviso) */}
+          {!cajaFija && <Boton titulo="Caja" variante="contorno" chico onPress={() => router.push('/caja')} />}
           <Boton titulo={usuario?.tiene_pin ? 'Mi PIN' : 'Crear PIN'} variante="contorno" chico onPress={() => setMiPin(true)} />
           {/* Quien autoriza (el admin) tiene además su código de seguridad, distinto del PIN */}
           {puede('pos.anular') && (
