@@ -542,7 +542,8 @@ export default function VentaRapida() {
             </View>
           )}
         </View>
-      ) : !encargo && (
+      ) : !encargo && cobroDirecto && (
+        // Solo al cobrar directo (sin conexión): el pedido «Enviar comanda» no lleva cliente
         <View style={e.linea}>
           <Pressable onPress={() => setEligiendoCliente(true)} hitSlop={6} style={{ flex: 1 }}>
             <Text style={e.descuento}>👤 Agregar cliente <Text style={e.suave}>· al crédito o ticket a su nombre</Text></Text>

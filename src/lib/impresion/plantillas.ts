@@ -131,9 +131,9 @@ export function comanda(venta: VentaEnCola, lineas: VentaEnCola['resumen']['line
   doc.negrita().grande(true, false);
   parrafo((c.negocio.nombre || 'Panadería Eduardo').toUpperCase(), ancho);
   doc.normal().linea('Solicitud de producción');
-  // En doble ancho caben la mitad de letras por renglón
-  doc.avanzar().negrita().grande();
-  parrafo(`** ${area.toUpperCase()} **`, Math.floor(ancho / 2));
+  // Solo doble alto (no doble ancho): se distingue sin ocupar tanto, igual que el servidor
+  doc.avanzar().negrita().grande(true, false);
+  parrafo(`** ${area.toUpperCase()} **`, ancho);
   doc.normal().alinear('izquierda').avanzar().negrita();
   parrafo('Mostrador', ancho);
   doc.normal();
