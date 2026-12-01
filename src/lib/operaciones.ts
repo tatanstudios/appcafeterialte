@@ -418,7 +418,7 @@ export interface ProductoTabla {
 
 export interface ProductoEditar {
   id: number; sku: string | null; codigo_barras: string | null; nombre: string; descripcion: string | null; clase: string;
-  se_vende: boolean; consumo_interno: boolean; controla_stock: boolean; permite_fraccion: boolean; imprime_comanda?: boolean;
+  se_vende: boolean; consumo_interno: boolean; controla_stock: boolean; permite_fraccion: boolean; imprime_comanda?: boolean; en_lista_compras?: boolean;
   permite_sin_existencia?: boolean;
   costo_unitario: number | string; precio_venta: number | string; stock_actual: number; stock_minimo: number;
   orden_pos: number; color_pos: string | null; unidad_medida_id: number; activo: boolean; categorias: number[];
@@ -426,7 +426,7 @@ export interface ProductoEditar {
 
 export interface ProductoGuardar {
   nombre: string; descripcion: string | null; codigo_barras: string | null; clase: string; se_vende: boolean; consumo_interno: boolean;
-  controla_stock: boolean; permite_fraccion: boolean; imprime_comanda: boolean; costo_unitario: number; precio_venta: number; stock_minimo: number;
+  controla_stock: boolean; permite_fraccion: boolean; imprime_comanda: boolean; en_lista_compras?: boolean; costo_unitario: number; precio_venta: number; stock_minimo: number;
   permite_sin_existencia: boolean;
   orden_pos: number; color_pos: string | null; unidad_medida_id: number; categorias: number[]; activo?: boolean;
 }

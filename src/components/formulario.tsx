@@ -1,6 +1,6 @@
 // Piezas de formulario táctiles: opciones en botones y renglones con interruptor
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { C, radio } from '@/constants/colores';
 import { sinTildes } from '@/lib/texto';
@@ -20,6 +20,53 @@ export function Opciones<T extends string | number>({ opciones, valor, onCambiar
           <Text style={[e.chipTexto, activo(o.valor) && { color: '#fff' }]}>{multiple && activo(o.valor) ? '✓ ' : ''}{o.texto}</Text>
         </Pressable>
       ))}
+    </View>
+  );
+}
+
+/**
+ * Select con buscador: un campo con lo elegido; al tocarlo se despliega debajo un buscador y la
+ * lista (sin abrir otra ventana). Para listas largas como las unidades de medida.
+ */
+export function SelectBuscable<T extends string | number>({ opciones, valor, onCambiar, placeholder = 'Elegir...', buscarTexto = 'Buscar...' }: {
+  opciones: { valor: T; texto: string; detalle?: string }[];
+  valor: T | null;
+  onCambiar: (v: T) => void;
+  placeholder?: string;
+  buscarTexto?: string;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [buscar, setBuscar] = useState('');
+  const elegida = opciones.find((o) => o.valor === valor);
+  const t = sinTildes(buscar.trim());
+  const coinciden = t ? opciones.filter((o) => sinTildes(`${o.texto} ${o.detalle ?? ''}`).includes(t)) : opciones;
+
+  return (
+    <View style={{ gap: 6 }}>
+      <Pressable onPress={() => setAbierto((v) => !v)} style={[e.select, abierto && { borderColor: C.primario }]}
+        accessibilityRole="button" accessibilityLabel={elegida ? `Elegido: ${elegida.texto}` : placeholder}>
+        <View style={{ flex: 1 }}>
+          <Text style={[e.titulo, !elegida && { color: C.tenue, fontWeight: '500' }]}>{elegida?.texto ?? placeholder}</Text>
+          {elegida?.detalle ? <Text style={e.detalle}>{elegida.detalle}</Text> : null}
+        </View>
+        <Text style={e.flecha}>{abierto ? '▲' : '▼'}</Text>
+      </Pressable>
+      {abierto && (
+        <View style={e.lista}>
+          <TextInput style={e.buscar} value={buscar} onChangeText={setBuscar} placeholder={buscarTexto} placeholderTextColor={C.tenue}
+            autoCorrect={false} autoCapitalize="none" autoFocus />
+          <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            {coinciden.map((o) => (
+              <Pressable key={String(o.valor)} onPress={() => { onCambiar(o.valor); setBuscar(''); setAbierto(false); }}
+                style={({ pressed }) => [e.item, o.valor === valor && e.itemElegido, pressed && { opacity: 0.7 }]}>
+                <Text style={[e.titulo, o.valor === valor && { color: C.primario }]}>{o.texto}</Text>
+                {o.detalle ? <Text style={e.detalle}>{o.detalle}</Text> : null}
+              </Pressable>
+            ))}
+            {coinciden.length === 0 && <Text style={[e.nota, { padding: 10 }]}>Ninguna coincide con «{buscar.trim()}».</Text>}
+          </ScrollView>
+        </View>
+      )}
     </View>
   );
 }
@@ -104,6 +151,11 @@ export function Seccion({ titulo }: { titulo: string }) {
 
 const e = StyleSheet.create({
   buscar: { height: 46, borderWidth: 1, borderColor: '#D1D5DB', borderRadius: radio, paddingHorizontal: 14, fontSize: 15, backgroundColor: '#fff', color: C.texto },
+  select: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#D1D5DB', borderRadius: radio, backgroundColor: '#fff' },
+  flecha: { fontSize: 13, color: C.suave },
+  lista: { gap: 8, padding: 8, borderWidth: 1, borderColor: C.borde, borderRadius: radio, backgroundColor: '#F9FAFB' },
+  item: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8 },
+  itemElegido: { backgroundColor: '#EFF6FF' },
   nota: { fontSize: 12, color: C.suave },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: C.borde },

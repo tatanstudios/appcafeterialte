@@ -4,7 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 
 import { AyudaClases } from '@/components/catalogo/ayudaClases';
 import { BloquesProducto } from '@/components/catalogo/bloquesProducto';
-import { Interruptor, Opciones, OpcionesBuscables, Seccion } from '@/components/formulario';
+import { Interruptor, Opciones, SelectBuscable, Seccion } from '@/components/formulario';
 import { Boton, Campo, Etiqueta, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { mensajeError } from '@/lib/api';
@@ -92,6 +92,7 @@ function FormProducto({ producto, usados = [], onCerrar, onGuardado }: { product
     controla_stock: producto?.controla_stock ?? true, permite_fraccion: producto?.permite_fraccion ?? false,
     permite_sin_existencia: !!producto?.permite_sin_existencia,
     imprime_comanda: producto?.imprime_comanda ?? true,
+    en_lista_compras: producto?.en_lista_compras ?? true,
     costo: producto ? String(Number(producto.costo_unitario)) : '', precio: producto ? String(Number(producto.precio_venta)) : '',
     stock_minimo: producto?.stock_minimo ? String(producto.stock_minimo) : '', color: producto?.color_pos ?? null as string | null,
     unidad_medida_id: producto?.unidad_medida_id ?? null as number | null, categorias: producto?.categorias ?? [] as number[],
@@ -129,6 +130,7 @@ function FormProducto({ producto, usados = [], onCerrar, onGuardado }: { product
         nombre: d.nombre.trim(), descripcion: d.descripcion.trim() || null, codigo_barras: d.codigo_barras.trim() || null,
         clase: d.clase, se_vende: d.se_vende || d.consumo_interno, consumo_interno: d.consumo_interno,
         controla_stock: d.controla_stock, permite_fraccion: d.permite_fraccion, imprime_comanda: d.imprime_comanda,
+        en_lista_compras: d.en_lista_compras,
         permite_sin_existencia: d.controla_stock && d.permite_sin_existencia,
         costo_unitario: costo, precio_venta: d.consumo_interno ? 0 : precio,
         stock_minimo: Number(d.stock_minimo || 0), orden_pos: producto?.orden_pos ?? 0, color_pos: d.color,
@@ -179,8 +181,8 @@ function FormProducto({ producto, usados = [], onCerrar, onGuardado }: { product
         onCambiar={(c) => cambiar({ clase: c, ...(producto ? {} : sugeridoPorClase(c)) })} />
 
       <Seccion titulo="Unidad de medida *" />
-      <OpcionesBuscables opciones={opcionesUnidad} valor={d.unidad_medida_id} onCambiar={(id) => cambiar({ unidad_medida_id: id })}
-        placeholder="Buscar unidad (libra, ml, fardo...)" />
+      <SelectBuscable opciones={opcionesUnidad} valor={d.unidad_medida_id} onCambiar={(id) => cambiar({ unidad_medida_id: id })}
+        placeholder="Elegir unidad de medida" buscarTexto="Buscar unidad (libra, ml, fardo...)" />
       <Text style={e.suave}>Consejo: los insumos que se gastan por poquito (azúcar, leche) conviene llevarlos en gramos o mililitros.</Text>
 
       <Seccion titulo="Cómo se maneja" />
@@ -193,6 +195,10 @@ function FormProducto({ producto, usados = [], onCerrar, onGuardado }: { product
       {d.controla_stock && (
         <Interruptor titulo="Permitir vender sin existencia" valor={d.permite_sin_existencia} onCambiar={(v) => cambiar({ permite_sin_existencia: v })}
           detalle="Para productos simples (Coca-Cola, golosinas): se vende aunque marque 0 y queda en negativo, aunque el negocio no permita stock negativo" />
+      )}
+      {d.controla_stock && (
+        <Interruptor titulo="Sale en «Por comprar» del cierre" valor={d.en_lista_compras} onCambiar={(v) => cambiar({ en_lista_compras: v })}
+          detalle={d.en_lista_compras ? 'Al quedar en su stock mínimo aparece en la lista de compras del ticket de cierre' : 'No sale en la lista del cierre, aunque siga avisando de stock bajo en Inventario'} />
       )}
       <Interruptor titulo="Consumo interno" detalle="Comida del personal y cortesías: precio $0, no entra a la caja y descuenta su receta" valor={d.consumo_interno}
         onCambiar={(v) => cambiar({ consumo_interno: v })} />
