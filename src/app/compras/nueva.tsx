@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Encabezado } from '@/components/encabezado';
 import { SelectorFecha } from '@/components/filtroFechas';
-import { OpcionesBuscables } from '@/components/formulario';
+import { SelectBuscable } from '@/components/formulario';
 import { ProveedorForm } from '@/components/proveedorForm';
 import { Boton, Campo, Cargando, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
@@ -74,8 +74,11 @@ export default function NuevaCompra() {
   const factor = (id: number | null) => unidades.find((u) => u.id === id)?.factor_base ?? 1;
 
   // Costo sugerido en la unidad elegida, a partir del costo promedio del producto
-  const costoSugerido = (p: op.ProductoCompra, unidadId: number | null) =>
-    (p.costo_unitario * factor(unidadId) / factor(p.unidad_medida_id)).toFixed(2);
+  // Sin costo anterior queda vacío, para escribirlo directo (sin borrar un «0.00»)
+  const costoSugerido = (p: op.ProductoCompra, unidadId: number | null) => {
+    const c = p.costo_unitario * factor(unidadId) / factor(p.unidad_medida_id);
+    return c > 0 ? c.toFixed(2) : '';
+  };
 
   const agregar = (p: op.ProductoCompra) => {
     setLineas((ls) => [...ls, { clave: nuevoUuid(), producto: p, unidadId: p.unidad_medida_id, cantidad: '', costo: costoSugerido(p, p.unidad_medida_id) }]);
@@ -112,6 +115,7 @@ export default function NuevaCompra() {
     if (!proveedorId && condicion === 'credito') return avisar('Elige el proveedor', 'Para comprar al crédito hace falta saber a quién se le debe.');
     if (lineas.length === 0) return avisar('Agrega al menos un producto');
     if (lineas.some((l) => !(Number(l.cantidad) > 0))) return avisar('Falta la cantidad', 'Escribe cuánto llegó de cada producto.');
+    if (lineas.some((l) => l.costo.trim() === '')) return avisar('Falta el costo', 'Escribe cuánto costó cada producto.');
     if (diferencia !== 0) return avisar('El total no cuadra con la factura', `Lo digitado suma ${dinero(total)} y la factura dice ${dinero(factura ?? 0)}. Revisa cantidades y costos.`);
     if (condicion === 'credito' && !diasValidos) return avisar('Escribe en cuántos días vence la compra');
     if (condicion === 'contado' && pagoOrigen === 'caja' && !cajaId) return avisar('Elige la caja de esta tablet');
@@ -179,12 +183,14 @@ export default function NuevaCompra() {
                   <Text style={[e.lineaNombre, { flex: 1 }]}>{l.producto.nombre}</Text>
                   <Pressable onPress={() => setLineas((ls) => ls.filter((x) => x.clave !== l.clave))} hitSlop={8}><Text style={e.quitar}>Quitar</Text></Pressable>
                 </View>
-                {/* En qué viene: se busca («fardo», «quintal») cuando hay muchas */}
-                <OpcionesBuscables opciones={opcionesUnidad.map((u) => ({ valor: u.id, texto: u.nombre }))} valor={l.unidadId}
-                  onCambiar={(id) => cambiar(l.clave, { unidadId: id, costo: costoSugerido(l.producto, id) })} placeholder="Buscar unidad (fardo, quintal, galón...)" />
+                {/* En qué viene: select con buscador («fardo», «quintal») */}
+                <SelectBuscable opciones={opcionesUnidad.map((u) => ({ valor: u.id, texto: u.nombre }))} valor={l.unidadId}
+                  onCambiar={(id) => cambiar(l.clave, { unidadId: id, costo: costoSugerido(l.producto, id) })}
+                  placeholder="¿En qué unidad llegó?" buscarTexto="Buscar unidad (fardo, quintal, galón...)" />
                 <View style={e.fila}>
                   <View style={{ flex: 1 }}><Campo etiqueta="Cantidad" value={l.cantidad} onChangeText={(v) => cambiar(l.clave, { cantidad: v })} keyboardType="decimal-pad" placeholder="¿Cuánto llegó?" style={!(Number(l.cantidad) > 0) ? { borderColor: C.peligro } : undefined} /></View>
-                  <View style={{ flex: 1 }}><Campo etiqueta={`Costo por ${elegida?.nombre ?? 'unidad'} ($)`} value={l.costo} onChangeText={(v) => cambiar(l.clave, { costo: v })} keyboardType="decimal-pad" /></View>
+                  <View style={{ flex: 1 }}><Campo etiqueta={`Costo por ${elegida?.nombre ?? 'unidad'} ($)`} value={l.costo} onChangeText={(v) => cambiar(l.clave, { costo: v })} keyboardType="decimal-pad"
+                    placeholder="¿Cuánto costó?" selectTextOnFocus style={l.costo.trim() === '' ? { borderColor: C.peligro } : undefined} /></View>
                   <Text style={e.subtotal}>{dinero(sub)}</Text>
                 </View>
                 {convierte && (
