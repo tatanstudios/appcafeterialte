@@ -65,7 +65,8 @@ function TabletsImprimen({ hayDeTablet }: { hayDeTablet: boolean }) {
 
 // Lo que no salió (impresora apagada, sin papel, fuera del Wi-Fi): reintentar una o todas, o quitarlas.
 // Al reintentar vuelve a la cola y esta tablet la manda de inmediato; si vuelve a fallar, sigue en la lista.
-function ImpresionesConError({ onCerrar }: { onCerrar: () => void }) {
+// Sin «impresoras.gestionar» (solo «impresoras.errores», el mesero) reintenta pero no quita de la lista.
+function ImpresionesConError({ onCerrar, puedeQuitar = true }: { onCerrar: () => void; puedeQuitar?: boolean }) {
   const [lista, setLista] = useState<op.TrabajoImpresion[] | null>(null);
   const [ocupado, setOcupado] = useState<number | 'todas' | 'quitar' | null>(null);
 
@@ -117,7 +118,7 @@ function ImpresionesConError({ onCerrar }: { onCerrar: () => void }) {
     <Ventana visible titulo="Impresiones con error" subtitulo="Lo que no salió en la impresora" onCerrar={onCerrar} ancho={680}
       pie={ids.length > 0 ? (
         <View style={{ flexDirection: 'row', gap: 8, flex: 1 }}>
-          <View style={{ flex: 1 }}><Boton titulo="Quitar todas" variante="contorno" cargando={ocupado === 'quitar'} deshabilitado={!!ocupado} onPress={() => quitar()} /></View>
+          {puedeQuitar && <View style={{ flex: 1 }}><Boton titulo="Quitar todas" variante="contorno" cargando={ocupado === 'quitar'} deshabilitado={!!ocupado} onPress={() => quitar()} /></View>}
           <View style={{ flex: 2 }}><Boton titulo={`Reintentar todas (${ids.length})`} cargando={ocupado === 'todas'} deshabilitado={!!ocupado} onPress={() => reintentar(ids, 'todas')} /></View>
         </View>
       ) : undefined}>
@@ -132,11 +133,49 @@ function ImpresionesConError({ onCerrar }: { onCerrar: () => void }) {
           </View>
           <View style={{ gap: 6 }}>
             <Boton titulo="Reintentar" chico cargando={ocupado === t.id} deshabilitado={!!ocupado} onPress={() => reintentar([t.id], t.id)} />
-            <Boton titulo="Quitar" chico variante="contorno" deshabilitado={!!ocupado} onPress={() => quitar(t.id)} />
+            {puedeQuitar && <Boton titulo="Quitar" chico variante="contorno" deshabilitado={!!ocupado} onPress={() => quitar(t.id)} />}
           </View>
         </View>
       ))}
     </Ventana>
+  );
+}
+
+// Ajustes › Impresiones con error, para quien tiene «impresoras.errores» sin configurar impresoras
+// (el mesero): si una comanda o ticket no salió, la reintenta desde aquí.
+export function ErroresImpresion() {
+  const [verErrores, setVerErrores] = useState(false);
+  const [conError, setConError] = useState<number | null>(null);
+
+  const contar = useCallback(() => {
+    op.getTrabajosImpresion('error').then((r) => setConError(r.total)).catch(() => setConError(0));
+  }, []);
+  useEffect(contar, [contar]);
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 12, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+      <View style={e.tarjeta}>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={e.titulo}>Impresiones con error</Text>
+          <Text style={e.suave}>
+            Las comandas y tickets que no salieron (impresora apagada, sin papel o fuera del Wi-Fi). Revisa la impresora y
+            reintenta: vuelven a mandarse y, si salen, se quitan de la lista.
+          </Text>
+          {conError === null ? <Text style={e.suave}>Revisando…</Text>
+            : conError > 0 ? (
+              <Pressable onPress={() => setVerErrores(true)} style={e.alerta}>
+                <Text style={e.alertaTexto}>{conError === 1 ? '1 impresión no salió' : `${conError} impresiones no salieron`}</Text>
+                <Text style={[e.alertaTexto, { fontWeight: '800' }]}>Ver y reintentar ›</Text>
+              </Pressable>
+            ) : <Text style={[e.suave, { color: C.exito }]}>Todo salió bien: no hay impresiones con error.</Text>}
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Boton titulo="Ver impresiones con error" chico variante="contorno" onPress={() => setVerErrores(true)} />
+            <Boton titulo="Actualizar" chico variante="contorno" onPress={contar} />
+          </View>
+        </View>
+      </View>
+      {verErrores && <ImpresionesConError puedeQuitar={false} onCerrar={() => { setVerErrores(false); contar(); }} />}
+    </ScrollView>
   );
 }
 

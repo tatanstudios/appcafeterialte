@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Impresoras } from '@/components/ajustes/impresoras';
+import { ErroresImpresion, Impresoras } from '@/components/ajustes/impresoras';
 import { MesasCocina } from '@/components/ajustes/mesas';
 import { NegocioCajas } from '@/components/ajustes/negocio';
 import { TicketCierre } from '@/components/ajustes/ticketCierre';
@@ -11,15 +11,17 @@ import { Encabezado } from '@/components/encabezado';
 import { C } from '@/constants/colores';
 import { useSesion } from '@/lib/sesion';
 
-type Seccion = 'mesas' | 'negocio' | 'cierre' | 'impresoras' | 'usuarios' | 'roles' | 'manuales';
+type Seccion = 'mesas' | 'negocio' | 'cierre' | 'impresoras' | 'errores' | 'usuarios' | 'roles' | 'manuales';
 
 // Configuración del sistema desde la tablet. Cada sección aparece solo con su permiso
-const SECCIONES: { id: Seccion; texto: string; permiso: string }[] = [
+const SECCIONES: { id: Seccion; texto: string; permiso: string; salvo?: string }[] = [
   { id: 'mesas', texto: 'Mesas y cocina', permiso: 'mesas.configurar' },
   { id: 'negocio', texto: 'Negocio, cajas y pagos', permiso: 'configuracion.gestionar' },
   // Qué imprime el ticket de cierre (incluida la lista «Por comprar»): quien gestiona la configuración (el administrador)
   { id: 'cierre', texto: 'Ticket de cierre', permiso: 'configuracion.gestionar' },
   { id: 'impresoras', texto: 'Impresoras', permiso: 'impresoras.gestionar' },
+  // Solo reintentar lo que no salió (el mesero). Quien configura impresoras ya lo ve dentro de «Impresoras»
+  { id: 'errores', texto: 'Impresiones con error', permiso: 'impresoras.errores', salvo: 'impresoras.gestionar' },
   { id: 'usuarios', texto: 'Usuarios', permiso: 'usuarios.gestionar' },
   { id: 'roles', texto: 'Roles y permisos', permiso: 'roles.gestionar' },
   { id: 'manuales', texto: 'Manuales por rol', permiso: 'roles.gestionar' },
@@ -27,7 +29,7 @@ const SECCIONES: { id: Seccion; texto: string; permiso: string }[] = [
 
 export default function Ajustes() {
   const { puede } = useSesion();
-  const visibles = SECCIONES.filter((s) => puede(s.permiso));
+  const visibles = SECCIONES.filter((s) => puede(s.permiso) && !(s.salvo && puede(s.salvo)));
   const [seccion, setSeccion] = useState<Seccion>(visibles[0]?.id ?? 'mesas');
 
   return (
@@ -48,6 +50,7 @@ export default function Ajustes() {
         {seccion === 'negocio' && puede('configuracion.gestionar') && <NegocioCajas />}
         {seccion === 'cierre' && puede('configuracion.gestionar') && <TicketCierre />}
         {seccion === 'impresoras' && puede('impresoras.gestionar') && <Impresoras />}
+        {seccion === 'errores' && puede('impresoras.errores') && <ErroresImpresion />}
         {seccion === 'usuarios' && puede('usuarios.gestionar') && <Usuarios />}
         {seccion === 'roles' && puede('roles.gestionar') && <RolesPermisos />}
         {seccion === 'manuales' && puede('roles.gestionar') && <ManualesPorRol />}
