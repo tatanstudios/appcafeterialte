@@ -583,6 +583,15 @@ export interface Impresora {
 }
 export type ImpresoraDatos = Omit<Impresora, 'id' | 'cajas' | 'areas'>;
 export const getImpresoras = async () => (await api.get<{ data: Impresora[] }>('/admin/impresora/index')).data;
+// «Dónde imprime cada cosa»: cada caja (tickets y cierres) y cada área (comandas) con su impresora (null = la predeterminada)
+export interface AsignacionesImpresoras {
+  cajas: { id: number; nombre: string; impresora_id: number | null; activo: boolean }[];
+  areas: { id: number; nombre: string; impresora_id: number | null }[];
+}
+export const getImpresorasYAsignaciones = () =>
+  api.get<{ data: Impresora[]; asignaciones: AsignacionesImpresoras }>('/admin/impresora/index');
+export const guardarAsignacionesImpresoras = (datos: { cajas?: Record<number, number | null>; areas?: Record<number, number | null> }) =>
+  api.put<{ message: string }>('/admin/impresora/asignaciones', datos);
 export const guardarImpresora = (datos: ImpresoraDatos, id?: number) =>
   api.post<{ message: string }>(id ? `/admin/impresora/${id}/update` : '/admin/impresora/store', datos);
 export const probarImpresora = (id: number) => api.post<{ success: boolean; message: string }>(`/admin/impresora/${id}/test`, {}, 20000);

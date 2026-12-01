@@ -189,11 +189,14 @@ function AyudaTabletsImprimen({ visible, onCerrar }: { visible: boolean; onCerra
 
 export function Impresoras() {
   const [lista, setLista] = useState<op.Impresora[] | null>(null);
+  const [asignaciones, setAsignaciones] = useState<op.AsignacionesImpresoras | null>(null);
   const [editando, setEditando] = useState<{ item: op.Impresora | null } | null>(null);
   const [probando, setProbando] = useState<number | null>(null);
 
   const cargar = useCallback(() => {
-    op.getImpresoras().then(setLista).catch((err) => avisar('No se pudieron cargar', mensajeError(err)));
+    op.getImpresorasYAsignaciones()
+      .then((r) => { setLista(r.data); setAsignaciones(r.asignaciones); })
+      .catch((err) => avisar('No se pudieron cargar', mensajeError(err)));
   }, []);
   useEffect(cargar, [cargar]);
 
@@ -217,6 +220,7 @@ export function Impresoras() {
         <Boton titulo="+ Impresora" onPress={() => setEditando({ item: null })} />
       </View>
       <TabletsImprimen hayDeTablet={(lista ?? []).some((i) => i.conexion === 'dispositivo')} />
+      {lista && asignaciones && lista.length > 0 && <DondeImprime impresoras={lista} asignaciones={asignaciones} onCambio={cargar} />}
       {lista?.length === 0 && <Text style={e.vacio}>No hay impresoras. Agrega la del mostrador y la de la cocina.</Text>}
       {(lista ?? []).map((i) => (
         <View key={i.id} style={[e.tarjeta, !i.activo && { opacity: 0.5 }]}>
@@ -227,7 +231,11 @@ export function Impresoras() {
               <Etiqueta texto={USOS.find((u) => u.valor === i.uso)?.texto ?? i.uso} fondo="#F3F4F6" color="#374151" />
             </View>
             <Text style={e.suave}>{describir(i)} · {PAPEL.find((p) => p.valor === Number(i.ancho_caracteres))?.texto}{i.cash_drawer !== 'ninguno' ? ' · abre cajón' : ''}</Text>
-            {(i.cajas.length > 0 || i.areas.length > 0) && <Text style={e.suave}>La usan: {[...i.cajas, ...i.areas].join(', ')}</Text>}
+            {/* Dónde se usa: tickets y cierres de sus cajas, comandas de sus áreas y de respaldo si es la predeterminada */}
+            {i.cajas.length > 0 && <Text style={e.suave}>Tickets y cierres: {i.cajas.join(', ')}</Text>}
+            {i.areas.length > 0 && <Text style={e.suave}>Comandas: {i.areas.join(', ')}</Text>}
+            {i.predeterminada && <Text style={e.suave}>Respaldo: imprime lo que no tiene impresora asignada</Text>}
+            {i.activo && !i.predeterminada && i.cajas.length === 0 && i.areas.length === 0 && <Text style={[e.suave, { color: C.aviso }]}>No se usa en ninguna caja ni área</Text>}
           </Pressable>
           <View style={{ gap: 6 }}>
             <Boton titulo="Imprimir prueba" chico variante="contorno" cargando={probando === i.id} onPress={() => probar(i)} />
@@ -237,6 +245,62 @@ export function Impresoras() {
       ))}
       {editando && <FormImpresora item={editando.item} onCerrar={() => setEditando(null)} onListo={() => { setEditando(null); cargar(); }} />}
     </ScrollView>
+  );
+}
+
+/**
+ * «Dónde imprime cada cosa»: en un solo lugar se ve y se cambia la impresora de los tickets y
+ * cierres de cada caja y la de las comandas de cada área. «Predeterminada» = la marcada como tal.
+ */
+function DondeImprime({ impresoras, asignaciones, onCambio }: { impresoras: op.Impresora[]; asignaciones: op.AsignacionesImpresoras; onCambio: () => void }) {
+  const [cambiando, setCambiando] = useState<string | null>(null);
+  const activas = impresoras.filter((i) => i.activo);
+  const predeterminada = (uso: 'ticket' | 'comanda') => activas.filter((i) => i.uso === uso || i.uso === 'ambos')
+    .sort((a, b) => Number(b.predeterminada) - Number(a.predeterminada) || a.id - b.id)[0];
+  const opciones = (uso: 'ticket' | 'comanda') => [
+    { valor: 0, texto: `Predeterminada${predeterminada(uso) ? ` (${predeterminada(uso)!.alias})` : ''}` },
+    ...activas.filter((i) => i.uso === uso || i.uso === 'ambos').map((i) => ({ valor: i.id, texto: i.alias })),
+  ];
+
+  const asignar = async (clave: string, datos: Parameters<typeof op.guardarAsignacionesImpresoras>[0]) => {
+    setCambiando(clave);
+    try {
+      const r = await op.guardarAsignacionesImpresoras(datos);
+      avisar(r.message);
+      onCambio();
+    } catch (err) {
+      avisar('No se pudo cambiar', mensajeError(err));
+    } finally {
+      setCambiando(null);
+    }
+  };
+
+  return (
+    <View style={e.donde}>
+      <Text style={e.titulo}>Dónde imprime cada cosa</Text>
+      <Text style={e.suave}>Toca la impresora de cada caja y de cada área. «Predeterminada» usa la marcada como predeterminada.</Text>
+      <Seccion titulo="Tickets de cobro y cierres de caja" />
+      {asignaciones.cajas.filter((c) => c.activo).map((c) => (
+        <View key={`c${c.id}`} style={e.dondeFila}>
+          <Text style={[e.texto, { minWidth: 130 }]}>{c.nombre}</Text>
+          <View style={{ flex: 1, opacity: cambiando === `c${c.id}` ? 0.5 : 1 }}>
+            <Opciones opciones={opciones('ticket')} valor={c.impresora_id ?? 0}
+              onCambiar={(v) => asignar(`c${c.id}`, { cajas: { [c.id]: v || null } })} />
+          </View>
+        </View>
+      ))}
+      <Seccion titulo="Comandas (cocina, barra...)" />
+      {asignaciones.areas.length === 0 && <Text style={e.suave}>No hay áreas de preparación. Créalas en Ajustes › Mesas y cocina.</Text>}
+      {asignaciones.areas.map((a) => (
+        <View key={`a${a.id}`} style={e.dondeFila}>
+          <Text style={[e.texto, { minWidth: 130 }]}>{a.nombre}</Text>
+          <View style={{ flex: 1, opacity: cambiando === `a${a.id}` ? 0.5 : 1 }}>
+            <Opciones opciones={opciones('comanda')} valor={a.impresora_id ?? 0}
+              onCambiar={(v) => asignar(`a${a.id}`, { areas: { [a.id]: v || null } })} />
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -313,4 +377,7 @@ const e = StyleSheet.create({
   ayuda: { fontSize: 14, color: C.texto, lineHeight: 20 },
   alerta: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: radio, padding: 10 },
   alertaTexto: { fontSize: 14, color: '#991B1B' },
+  texto: { fontSize: 15, fontWeight: '600', color: C.texto },
+  donde: { backgroundColor: '#fff', borderRadius: radio, borderWidth: 1, borderColor: C.borde, padding: 14, gap: 8 },
+  dondeFila: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingVertical: 4 },
 });
