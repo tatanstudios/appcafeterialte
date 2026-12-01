@@ -252,27 +252,6 @@ export interface Panel {
 
 export const getPanel = async () => (await api.get<{ panel: Panel }>('/panel')).panel;
 
-// ── Notificaciones (cada usuario las suyas) ───────────────────
-export interface Notificacion {
-  id: number; tipo: 'stock_bajo' | 'stock_negativo'; titulo: string; mensaje: string | null; enlace: string | null;
-  producto_id: number | null; leida: boolean; fecha: string; sigue_en_alerta: boolean | null;
-}
-
-export const getResumenNotificaciones = () =>
-  api.get<{ no_leidas: number; recientes: Notificacion[] }>('/notificaciones/resumen');
-
-export const getNotificaciones = (filtros: { estado?: '' | 'no_leidas' | 'leidas'; page?: number }) =>
-  api.get<{ notificaciones: Notificacion[]; no_leidas: number; pagina: number; total_paginas: number; total: number }>(`/notificaciones${consulta(filtros)}`);
-
-export const leerTodasNotificaciones = () => api.post<{ marcadas: number }>('/notificaciones/leer-todas');
-
-export const marcarNotificacion = (id: number, leida = true) => api.patch(`/notificaciones/${id}/leer`, { leida });
-
-export const borrarNotificacion = (id: number) => api.delete(`/notificaciones/${id}`);
-
-export const vaciarNotificaciones = (soloLeidas: boolean) =>
-  api.delete<{ borradas: number; message: string }>(`/notificaciones${soloLeidas ? '?solo=leidas' : ''}`);
-
 // "ahora", "hace 5 min", "hace 2 h", "ayer", "03-11-2026"
 export const haceCuanto = (iso: string): string => {
   const seg = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
