@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Encabezado } from '@/components/encabezado';
 import { FiltroFechas, rangoDe, SelectorFecha, textoRango, VerMas } from '@/components/filtroFechas';
-import { OpcionesBuscables } from '@/components/formulario';
+import { OpcionesBuscables, SelectBuscable } from '@/components/formulario';
 import { VentanaMotivo } from '@/components/motivo';
 import { Boton, Campo, Etiqueta, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
@@ -162,9 +162,9 @@ export default function Gastos() {
         pie={<Boton estilo={{ flex: 1 }} titulo={`Registrar ${monto ? dinero(Number(monto)) : ''}`} variante="exito" cargando={guardando}
           deshabilitado={!categoriaId || !(Number(monto) > 0) || descripcion.trim().length < 3 || faltaReferencia} onPress={guardar} />}>
         <Text style={e.etiqueta}>Categoría</Text>
-        {/* Con muchas categorías sale un buscador («luz», «gas»); con pocas, todas como botones */}
-        <OpcionesBuscables opciones={categorias.map((c) => ({ valor: c.id, texto: c.nombre }))} valor={categoriaId}
-          onCambiar={setCategoriaId} placeholder="Buscar categoría (luz, gas, planilla...)" />
+        {/* Select: se toca, sale la lista de categorías con buscador («luz», «gas») */}
+        <SelectBuscable opciones={categorias.map((c) => ({ valor: c.id, texto: c.nombre }))} valor={categoriaId}
+          onCambiar={setCategoriaId} placeholder="Elegir categoría" buscarTexto="Buscar categoría (luz, gas, planilla...)" />
         <Campo etiqueta="Descripción" value={descripcion} onChangeText={setDescripcion} placeholder="Recibo de luz de octubre..." />
         <Campo etiqueta="Monto ($)" value={monto} onChangeText={setMonto} keyboardType="decimal-pad" placeholder="0.00" />
         <Text style={e.etiqueta}>Fecha</Text>

@@ -98,7 +98,7 @@ export default function NuevaCompra() {
     const plazo = p.dias_credito ?? 0;
     setProveedorId(p.id);
     setDias(String(plazo));
-    setCondicion(plazo > 0 ? 'credito' : 'contado');
+    setCondicion(completa && plazo > 0 ? 'credito' : 'contado');
     setBuscando(null);
   };
 
@@ -201,7 +201,8 @@ export default function NuevaCompra() {
 
         <View style={e.bloque}>
           <Text style={e.etiqueta}>Pago</Text>
-          <Opciones valor={condicion} opciones={[['contado', 'Contado'], ['credito', 'Crédito']] as const} onCambiar={setCondicion} />
+          {/* Sin «compras.completa» (el mesero) la compra es de contado: no ve Crédito */}
+          {completa && <Opciones valor={condicion} opciones={[['contado', 'Contado'], ['credito', 'Crédito']] as const} onCambiar={setCondicion} />}
           {condicion === 'credito' && (
             <View style={e.credito}>
               <View style={e.fila}>
@@ -223,7 +224,7 @@ export default function NuevaCompra() {
           {/* Sin «pagos.fuera_de_caja» (meseros): de contado siempre sale de la caja, en efectivo */}
           {condicion === 'contado' && (eligePago
             ? <Opciones valor={origen} opciones={[['caja', 'Sale de la caja'], ['externo', 'Fuera de caja (banco)']] as const} onCambiar={setOrigen} />
-            : <Text style={e.lineaNombre}>Sale de la caja · Efectivo</Text>)}
+            : <Text style={e.lineaNombre}>Contado · Sale de la caja · Efectivo</Text>)}
           <View style={e.fila}>
             <Text style={[e.total, { flex: 1 }]}>Total</Text>
             <Text style={e.total}>{dinero(total)}</Text>
