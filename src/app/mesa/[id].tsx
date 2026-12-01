@@ -40,7 +40,6 @@ export default function TerminalMesa() {
   const [ticketId, setTicketId] = useState<number | null>(null);
   // Cuenta ya pagada que se está mirando (solo lectura); null = la cuenta activa
   const [verPagada, setVerPagada] = useState<number | null>(null);
-  const [seleccion, setSeleccion] = useState<number[]>([]);
   const [ocupado, setOcupado] = useState(false);
   const [vista, setVista] = useState<Vista>('productos');
 
@@ -84,7 +83,6 @@ export default function TerminalMesa() {
       const abiertas = o.tickets.filter((t) => t.estado === 'abierto');
       return abiertas.some((t) => t.id === actual) ? actual : abiertas[0]?.id ?? null;
     });
-    setSeleccion((sel) => sel.filter((i) => o.tickets.some((t) => t.items.some((it) => it.id === i && !it.pagado))));
   }, []);
 
   // Al tocar una mesa libre se abre sola y entra directo a los productos, sin mostrar la
@@ -274,10 +272,6 @@ export default function TerminalMesa() {
   const pagadaVista = verPagada ? orden?.tickets.find((t) => t.id === verPagada && t.estado === 'pagado') ?? null : null;
   const ticket = pagadaVista ?? orden?.tickets.find((t) => t.id === ticketId) ?? null;
   const itemsVisibles = ticket?.items.filter((i) => i.estado !== 'cancelado') ?? [];
-  const alternar = (i: ItemOrden) => {
-    if (i.pagado) return;
-    setSeleccion((s) => (s.includes(i.id) ? s.filter((x) => x !== i.id) : [...s, i.id]));
-  };
 
   const cambiarCantidad = (i: ItemOrden, delta: number) => {
     if (i.pagado) return;
@@ -326,13 +320,11 @@ export default function TerminalMesa() {
     if (res) setAjustando(null);
   };
 
-  // itemIds: solo los seleccionados (la coca ya, el café después)
-  const enviar = async (itemIds?: number[]) => {
+  // Se envía todo lo pendiente de la mesa de una vez (no producto por producto)
+  const enviar = async () => {
     if (!orden) return;
-    if (itemIds) setMas(false);
-    const res = await hacer(() => srv.enviarComanda(orden.id, itemIds));
+    const res = await hacer(() => srv.enviarComanda(orden.id));
     if (!res) return;
-    if (itemIds) setSeleccion([]);
     const imp = res.impresion;
     // Lo que se entrega directo (Coca-Cola, pan de vitrina: «Imprime comanda» apagado) no genera comanda
     if (res.comandas.length === 0) avisar('Entregado sin comanda', `${res.message ?? 'Productos entregados (no pasan por cocina)'}. Para que salga en la comanda, enciende «Imprime comanda» en el producto.`);
@@ -344,31 +336,6 @@ export default function TerminalMesa() {
     if (!orden) return;
     const res = await hacer(() => srv.crearTicket(orden.id));
     if (res?.ticket_id) setTicketId(res.ticket_id);
-  };
-
-  const moverA = async (destino: number) => {
-    if (!orden || seleccion.length === 0) return;
-    setMas(false);
-    const res = await hacer(() => srv.moverItems(orden.id, seleccion, destino));
-    if (res) { setSeleccion([]); setTicketId(destino); }
-  };
-
-  const moverANueva = async () => {
-    if (!orden || seleccion.length === 0) return;
-    setMas(false);
-    const nueva = await hacer(() => srv.crearTicket(orden.id));
-    if (nueva?.ticket_id) await moverA(nueva.ticket_id);
-  };
-
-  // Seleccionados que todavía no se envían a cocina o barra
-  const porEnviarSeleccion = (orden?.tickets ?? []).flatMap((t) => t.items)
-    .filter((i) => seleccion.includes(i.id) && i.estado === 'pendiente').map((i) => i.id);
-
-  const entregarSeleccion = async () => {
-    if (!orden || seleccion.length === 0) return;
-    setMas(false);
-    const res = await hacer(() => srv.entregarItems(orden.id, seleccion), true);
-    if (res) setSeleccion([]);
   };
 
   const precuenta = async (deTicket: number | null) => {
@@ -417,7 +384,6 @@ export default function TerminalMesa() {
       });
       setCobro(null);
       setDescuento(null);
-      setSeleccion([]);
       // El ticket sale en la térmica de la caja; imprimir nunca frena el cobro
       srv.imprimirTicketVenta(res.venta.id, cajaId).catch(() => null);
       const libre = res.orden.estado === 'cerrada';
@@ -469,7 +435,11 @@ export default function TerminalMesa() {
   const pedirLiberar = async () => {
     setMas(false);
     if (!orden) return;
-    if (orden.totales.por_cobrar <= 0.001 && orden.totales.por_enviar === 0) {
+    // Con productos sin enviar no se libera: primero se envían las comandas (el servidor también lo exige)
+    if (orden.totales.por_enviar > 0) {
+      return avisar('Primero envía las comandas', `Hay ${orden.totales.por_enviar} producto(s) sin enviar. Envíalos (o quítalos con «−») antes de liberar la mesa.`);
+    }
+    if (orden.totales.por_cobrar <= 0.001) {
       if (await confirmar('Liberar mesa', `¿Dejar ${terminal?.nombre} libre?`, 'Liberar')) liberar();
     } else {
       setLiberando(true);
@@ -567,7 +537,6 @@ export default function TerminalMesa() {
             <Pressable key={t.id} style={[e.cuenta, activa && e.cuentaActiva]}
               onLongPress={() => !pagada && setRenombrando({ id: t.id, nombre: t.nombre })} delayLongPress={400}
               onPress={() => {
-                setSeleccion([]);
                 if (pagada) setVerPagada(t.id);
                 else { setVerPagada(null); setTicketId(t.id); }
               }}>
@@ -596,9 +565,9 @@ export default function TerminalMesa() {
         ListEmptyComponent={<Text style={[e.suave, { padding: 16, textAlign: 'center' }]}>Toca un producto para agregarlo a esta cuenta. Deja presionada la cuenta para cambiarle el nombre.</Text>}
         renderItem={({ item: i }) => {
           const est = ESTADOS_ITEM[i.estado];
-          const elegido = seleccion.includes(i.id);
+          // Los productos no se seleccionan: se envía y se cobra la cuenta completa
           return (
-            <Pressable onPress={() => alternar(i)} style={[e.linea, elegido && e.lineaElegida, i.pagado && { opacity: 0.5 }]}>
+            <View style={[e.linea, i.pagado && { opacity: 0.5 }]}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={e.lineaNombre}>{cantidad(i.cantidad)} × {i.nombre}</Text>
                 {i.modificadores.length > 0 && <Text style={e.suave}>{i.modificadores.map((m) => `+ ${textoModificador(m)}`).join(' · ')}</Text>}
@@ -631,7 +600,7 @@ export default function TerminalMesa() {
                   <Pressable onPress={() => pedirCancelar(i)} hitSlop={8}><Text style={e.quitar}>Cancelar</Text></Pressable>
                 ) : null}
               </View>
-            </Pressable>
+            </View>
           );
         }}
       />
@@ -645,7 +614,6 @@ export default function TerminalMesa() {
           <Text style={e.descuento}>Descuento {descuento}% en el próximo cobro · tocar para quitar</Text>
         </Pressable>
       ) : null}
-      {seleccion.length > 0 && <Text style={e.seleccion}>{seleccion.length} seleccionado(s) · usa «Más» para moverlos o entregarlos</Text>}
       {sinEnviarCuenta > 0 && ticket && ticket.por_cobrar > 0 && <Text style={e.seleccion}>Envía las comandas para poder cobrar</Text>}
 
       <View style={e.acciones}>
@@ -741,7 +709,7 @@ export default function TerminalMesa() {
         <Campo etiqueta="Otro %" value={textoDescuento} onChangeText={(v) => setTextoDescuento(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" />
       </Ventana>
 
-      <Ventana visible={liberando} titulo={`Liberar ${orden.terminal.nombre}`} subtitulo="Quedan productos sin cobrar o sin enviar: se cancelan."
+      <Ventana visible={liberando} titulo={`Liberar ${orden.terminal.nombre}`} subtitulo="Quedan productos sin cobrar: se cancelan."
         onCerrar={() => setLiberando(false)} ancho={460}
         pie={<Boton estilo={{ flex: 1 }} titulo="Liberar mesa" variante="peligro" onPress={liberar} cargando={ocupado} deshabilitado={motivo.trim().length < 3} />}>
         <Campo etiqueta="Motivo" value={motivo} onChangeText={setMotivo} placeholder="Se fueron sin consumir..." maxLength={200} />
@@ -755,20 +723,6 @@ export default function TerminalMesa() {
       </Ventana>
 
       <Ventana visible={mas} titulo="Más opciones" onCerrar={() => setMas(false)} ancho={480}>
-        {seleccion.length > 0 && (
-          <>
-            <Text style={e.grupo}>Con lo seleccionado ({seleccion.length})</Text>
-            {porEnviarSeleccion.length > 0 && (
-              <Boton titulo={`Enviar solo ${porEnviarSeleccion.length === seleccion.length ? 'lo seleccionado' : `${porEnviarSeleccion.length} sin enviar`}`}
-                onPress={() => enviar(porEnviarSeleccion)} />
-            )}
-            <Boton titulo="Marcar entregados" variante="contorno" onPress={entregarSeleccion} />
-            {abiertas.filter((t) => t.id !== ticketId).map((t) => (
-              <Boton key={t.id} titulo={`Mover a ${t.nombre}`} variante="contorno" onPress={() => moverA(t.id)} />
-            ))}
-            <Boton titulo="Mover a una cuenta nueva" variante="contorno" onPress={moverANueva} />
-          </>
-        )}
         {/* El nombre de la cuenta se cambia dejándola presionada */}
         <Text style={e.grupo}>Cuenta y mesa</Text>
         {ticket && !pagadaVista && abiertas.length > 1 && (
@@ -787,7 +741,8 @@ export default function TerminalMesa() {
         {abiertas.length > 1 && <Boton titulo="Precuenta de toda la mesa" variante="contorno" onPress={() => precuenta(null)} />}
         <Boton titulo={`Comandas enviadas (${orden.comandas.length})`} variante="contorno" onPress={() => { setMas(false); setVerComandas(true); }} />
         <Boton titulo="Cambiar de mesa" variante="contorno" onPress={elegirTraslado} />
-        <Boton titulo="Liberar mesa" variante="peligro" onPress={pedirLiberar} />
+        <Boton titulo="Liberar mesa" variante="peligro" onPress={pedirLiberar} deshabilitado={orden.totales.por_enviar > 0} />
+        {orden.totales.por_enviar > 0 && <Text style={e.suave}>Para liberar la mesa primero envía las comandas.</Text>}
       </Ventana>
 
       <Ventana visible={verComandas} titulo="Comandas" subtitulo="Cada área recibe su ticket impreso" onCerrar={() => setVerComandas(false)} ancho={560}>
@@ -880,7 +835,6 @@ const e = StyleSheet.create({
   avisoPagada: { padding: 10, borderRadius: radio, backgroundColor: '#DCFCE7' },
   avisoPagadaTexto: { color: '#166534', fontWeight: '600' },
   linea: { flexDirection: 'row', gap: 10, padding: 10, borderRadius: radio, borderWidth: 1, borderColor: C.borde },
-  lineaElegida: { borderColor: C.primario, backgroundColor: '#EFF6FF' },
   lineaNombre: { fontSize: 15, fontWeight: '600', color: C.texto },
   lineaMonto: { fontSize: 15, fontWeight: '700', color: C.texto },
   nota: { fontSize: 13, color: C.aviso, fontStyle: 'italic' },

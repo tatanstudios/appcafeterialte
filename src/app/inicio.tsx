@@ -30,6 +30,7 @@ const MODULOS: Modulo[] = [
   { titulo: 'Ajustes', detalle: 'Mesas y cocina, negocio, impresoras, usuarios y permisos', ruta: '/ajustes' as Href, color: '#4B5563', permisos: ['mesas.configurar', 'configuracion.gestionar', 'impresoras.gestionar', 'usuarios.gestionar', 'roles.gestionar'], sinTurno: true },
   { titulo: 'Resumen del día', detalle: 'Ventas, lo más vendido y alertas', ruta: '/resumen', color: '#0F766E', permisos: ['dashboard.ver', 'reportes.ver'], sinTurno: true },
   { titulo: 'Asistente', detalle: 'Pregúntale a la IA por ventas, utilidad y mermas', ruta: '/asistente' as Href, color: '#6D28D9', permisos: ['asistente.usar'], sinTurno: true },
+  { titulo: 'Manuales', detalle: 'Cómo se usa cada parte del sistema, paso a paso', ruta: '/manuales' as Href, color: '#0369A1', permisos: ['manuales.ver'], sinTurno: true },
 ];
 
 export default function Inicio() {
@@ -85,31 +86,45 @@ export default function Inicio() {
     <SafeAreaView style={e.pantalla}>
       <ScrollView contentContainerStyle={e.contenido}>
         <View style={e.cabecera}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 220 }}>
             <Text style={e.marca}>Panadería Eduardo</Text>
             <Text style={e.hola}>Hola, {usuario?.nombre}</Text>
             {turno ? <Text style={e.suave}>{turno.caja} · {turno.de ? `turno de ${turno.de}` : 'sin turno abierto'}</Text> : null}
           </View>
-          <Pressable onPress={() => router.push('/notificaciones')} accessibilityRole="button"
-            accessibilityLabel={`Notificaciones sin ver: ${avisos}`}
-            style={({ pressed }) => [e.campana, pressed && { opacity: 0.8 }]}>
-            <Text style={e.campanaTexto}>Avisos</Text>
-            {avisos > 0 && (
-              <View style={e.globo}><Text style={e.globoTexto}>{avisos > 99 ? '99+' : avisos}</Text></View>
+          {/* Los botones bajan a otra línea si no caben, sin aplastar el saludo */}
+          <View style={e.botonesCabecera}>
+            <Pressable onPress={() => router.push('/notificaciones')} accessibilityRole="button"
+              accessibilityLabel={`Notificaciones sin ver: ${avisos}`}
+              style={({ pressed }) => [e.campana, pressed && { opacity: 0.8 }]}>
+              <Text style={e.campanaTexto}>Avisos</Text>
+              {avisos > 0 && (
+                <View style={e.globo}><Text style={e.globoTexto}>{avisos > 99 ? '99+' : avisos}</Text></View>
+              )}
+            </Pressable>
+            {/* El mesero tiene su caja asignada: no la elige (abre su turno con «Abrir turno» del aviso) */}
+            {!cajaFija && <Boton titulo="Caja" variante="contorno" chico onPress={() => router.push('/caja')} />}
+            <Boton titulo={usuario?.tiene_pin ? 'Mi PIN' : 'Crear PIN'} variante="contorno" chico onPress={() => setMiPin(true)} />
+            {/* Quien autoriza (el admin) tiene además su código de seguridad, distinto del PIN */}
+            {puede('pos.anular') && usuario?.tiene_codigo_seguridad && (
+              <Boton titulo="Código" variante="contorno" chico onPress={() => setMiCodigo(true)} />
             )}
-          </Pressable>
-          {puede('manuales.ver') && <Boton titulo="Manuales" variante="contorno" chico onPress={() => router.push('/manuales' as Href)} />}
-          {/* El mesero tiene su caja asignada: no la elige (abre su turno con «Abrir turno» del aviso) */}
-          {!cajaFija && <Boton titulo="Caja" variante="contorno" chico onPress={() => router.push('/caja')} />}
-          <Boton titulo={usuario?.tiene_pin ? 'Mi PIN' : 'Crear PIN'} variante="contorno" chico onPress={() => setMiPin(true)} />
-          {/* Quien autoriza (el admin) tiene además su código de seguridad, distinto del PIN */}
-          {puede('pos.anular') && (
-            <Boton titulo={usuario?.tiene_codigo_seguridad ? 'Código de seguridad' : 'Crear código de seguridad'}
-              variante={usuario?.tiene_codigo_seguridad ? 'contorno' : 'peligro'} chico onPress={() => setMiCodigo(true)} />
-          )}
-          <BotonBloquear />
-          <Boton titulo="Salir" variante="neutro" chico onPress={() => setSaliendo(true)} />
+            <BotonBloquear />
+            <Boton titulo="Salir" variante="neutro" chico onPress={() => setSaliendo(true)} />
+          </View>
         </View>
+
+        {/* Mientras el administrador no crea su código, autoriza con su PIN de entrar: se le recuerda aquí */}
+        {puede('pos.anular') && !usuario?.tiene_codigo_seguridad && (
+          <View style={[e.aviso, e.avisoAjeno]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[e.avisoTitulo, { color: '#991B1B' }]}>Crea tu código de seguridad</Text>
+              <Text style={[e.avisoTexto, { color: '#7F1D1D' }]}>
+                Con él autorizas en la tablet de los meseros (anular, descuentos, cancelar). Es distinto de tu PIN de entrar.
+              </Text>
+            </View>
+            <Boton titulo="Crear código" variante="peligro" onPress={() => setMiCodigo(true)} />
+          </View>
+        )}
 
         {cajaFija && !cajaId && (
           <View style={[e.aviso, e.avisoAjeno]}>
@@ -188,7 +203,8 @@ export default function Inicio() {
 const e = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: C.fondo },
   contenido: { padding: 20, gap: 18, maxWidth: 1100, width: '100%', alignSelf: 'center' },
-  cabecera: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cabecera: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  botonesCabecera: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexShrink: 1 },
   marca: { fontSize: 14, fontWeight: '700', color: C.marca },
   hola: { fontSize: 26, fontWeight: '800', color: C.texto },
   suave: { fontSize: 14, color: C.suave },
