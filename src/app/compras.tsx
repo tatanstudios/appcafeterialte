@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Encabezado } from '@/components/encabezado';
 import { FiltroFechas, rangoDe, textoRango, VerMas } from '@/components/filtroFechas';
+import { VentanaListadoCompras } from '@/components/listadoCompras';
 import { VentanaMotivo } from '@/components/motivo';
 import { Boton, Etiqueta } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
@@ -20,6 +21,8 @@ export default function Compras() {
   const { puede } = useSesion();
   const [rango, setRango] = useState(() => rangoDe('30'));
   const [anulando, setAnulando] = useState<op.CompraLista | null>(null);
+  const [listado, setListado] = useState(false);
+  const cerrarListado = useCallback(() => setListado(false), []);
 
   const pedir = useCallback((page: number) => op.getCompras({ desde: rango.desde, hasta: rango.hasta, page, per_page: 50 }), [rango]);
   const { respuesta: datos, items, error, cargar, verMas, hayMas, cargandoMas } = useListaPaginada(pedir, (r) => r.compras);
@@ -31,6 +34,7 @@ export default function Compras() {
       <Encabezado titulo="Compras" subtitulo={datos ? `${textoRango(rango)} · ${datos.total} compra(s) · ${dinero(datos.totales.total)}` : undefined}
         derecha={
           <>
+            {puede('compras.listado') && <Boton titulo="Listado" chico variante="contorno" onPress={() => setListado(true)} />}
             {verProveedores && <Boton titulo="Proveedores y pagos" chico variante="contorno" onPress={() => router.push('/proveedores' as Href)} />}
             {puede('compras.gestionar') && <Boton titulo="+ Nueva compra" chico onPress={() => router.push('/compras/nueva')} />}
           </>
@@ -68,6 +72,7 @@ export default function Compras() {
         aviso="Lo que entró sale del inventario. Si fue de contado desde la caja, el dinero vuelve a la gaveta. Si es al crédito y ya tiene pagos, primero anula los pagos en Proveedores y pagos."
         onCerrar={() => setAnulando(null)} onConfirmar={(m) => (anulando ? op.anularCompra(anulando.id, m) : Promise.reject(new Error('Elige qué anular')))}
         onListo={() => { setAnulando(null); cargar(); }} />
+      <VentanaListadoCompras visible={listado} onCerrar={cerrarListado} />
     </SafeAreaView>
   );
 }

@@ -142,13 +142,18 @@ export interface CompraLista {
 
 export const getProveedores = async () => (await api.get<{ proveedores: Proveedor[] }>('/compras/proveedores')).proveedores;
 
+// Listado de compras: lo que puede comprar quien no tiene «compras.completa» (el mesero)
+export interface ProductoListadoCompras { id: number; nombre: string; categorias: string[]; unidad: string | null; en_listado: boolean }
+export const getListadoCompras = () => api.get<{ productos: ProductoListadoCompras[] }>('/compras/listado');
+export const guardarListadoCompras = (productoIds: number[]) => api.put<{ total: number }>('/compras/listado', { producto_ids: productoIds });
+
 export const getCatalogoCompras = () => api.get<{ productos: ProductoCompra[]; unidades: Unidad[] }>('/compras/catalogo');
 
 export const getCompras = (filtros: { desde?: string; hasta?: string; page?: number; per_page?: number }) =>
   api.get<{ compras: CompraLista[]; totales: { total: number }; pagina: number; total_paginas: number; total: number }>(`/compras${consulta(filtros)}`);
 
 export const registrarCompra = (datos: {
-  uuid: string; proveedor_id: number; fecha: string; tipo_documento: string; numero_documento?: string;
+  uuid: string; proveedor_id: number | null; fecha: string; tipo_documento: string; numero_documento?: string;
   condicion: 'contado' | 'credito'; fecha_vencimiento?: string; observaciones?: string;
   items: { producto_id: number; unidad_medida_id: number | null; cantidad: number; costo_unitario: number }[];
   pago?: { origen: 'caja' | 'externo'; caja_id?: number; metodo_pago_id?: number };

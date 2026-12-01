@@ -47,7 +47,9 @@ export default function NuevaCompra() {
   const [catalogo, setCatalogo] = useState<Awaited<ReturnType<typeof op.getCatalogoCompras>> | null>(null);
   const [proveedorId, setProveedorId] = useState<number | null>(null);
   const [fechaCompra, setFechaCompra] = useState(hoy());
-  const [documento, setDocumento] = useState<(typeof DOCUMENTOS)[number][0]>('ticket');
+  // Sin «compras.completa» (el mesero): fecha de hoy, Crédito fiscal y solo productos del listado
+  const completa = puede('compras.completa');
+  const [documento, setDocumento] = useState<(typeof DOCUMENTOS)[number][0]>(completa ? 'ticket' : 'ccf');
   const [numero, setNumero] = useState('');
   const [condicion, setCondicion] = useState<'contado' | 'credito'>('contado');
   const [origen, setOrigen] = useState<'caja' | 'externo'>('caja');
@@ -107,7 +109,7 @@ export default function NuevaCompra() {
   }, [busqueda, buscando, proveedores, catalogo]);
 
   const guardar = async () => {
-    if (!proveedorId) return avisar('Elige el proveedor');
+    if (!proveedorId && condicion === 'credito') return avisar('Elige el proveedor', 'Para comprar al crédito hace falta saber a quién se le debe.');
     if (lineas.length === 0) return avisar('Agrega al menos un producto');
     if (lineas.some((l) => !(Number(l.cantidad) > 0))) return avisar('Falta la cantidad', 'Escribe cuánto llegó de cada producto.');
     if (diferencia !== 0) return avisar('El total no cuadra con la factura', `Lo digitado suma ${dinero(total)} y la factura dice ${dinero(factura ?? 0)}. Revisa cantidades y costos.`);
@@ -116,7 +118,7 @@ export default function NuevaCompra() {
     setGuardando(true);
     try {
       const res = await op.registrarCompra({
-        uuid: uuid.current, proveedor_id: proveedorId, fecha: fechaCompra, tipo_documento: documento,
+        uuid: uuid.current, proveedor_id: proveedorId, fecha: completa ? fechaCompra : hoy(), tipo_documento: completa ? documento : 'ccf',
         numero_documento: numero.trim() || undefined, condicion,
         fecha_vencimiento: condicion === 'credito' ? masDias(fechaCompra, diasNum) : undefined,
         items: lineas.map((l) => ({ producto_id: l.producto.id, unidad_medida_id: l.unidadId, cantidad: Number(l.cantidad), costo_unitario: Number(l.costo || 0) })),
@@ -139,14 +141,19 @@ export default function NuevaCompra() {
       <Encabezado titulo="Nueva compra" subtitulo="Lo comprado entra al inventario con su costo" />
       <ScrollView contentContainerStyle={e.contenido} keyboardShouldPersistTaps="handled">
         <View style={e.bloque}>
-          <Text style={e.etiqueta}>Proveedor</Text>
-          <Pressable onPress={() => { setBusqueda(''); setBuscando('proveedor'); }} style={e.selector}>
-            <Text style={[e.selectorTexto, !proveedor && { color: C.tenue }]}>{proveedor?.nombre ?? 'Elegir proveedor'}</Text>
-          </Pressable>
+          <Text style={e.etiqueta}>Proveedor {condicion === 'contado' ? <Text style={e.suave}>(opcional)</Text> : null}</Text>
+          <View style={e.fila}>
+            <Pressable onPress={() => { setBusqueda(''); setBuscando('proveedor'); }} style={[e.selector, { flex: 1 }]}>
+              <Text style={[e.selectorTexto, !proveedor && { color: C.tenue }]}>{proveedor?.nombre ?? (condicion === 'contado' ? 'Sin proveedor (toca para elegir)' : 'Elegir proveedor')}</Text>
+            </Pressable>
+            {proveedor && <Pressable onPress={() => { setProveedorId(null); setCondicion('contado'); }} hitSlop={8}><Text style={e.quitar}>Quitar</Text></Pressable>}
+          </View>
           <Text style={e.etiqueta}>Fecha de la compra</Text>
-          <SelectorFecha valor={fechaCompra} onCambio={setFechaCompra} />
+          {completa ? <SelectorFecha valor={fechaCompra} onCambio={setFechaCompra} /> : <Opciones valor="hoy" opciones={[['hoy', 'Hoy']] as const} onCambiar={() => null} />}
           <Text style={e.etiqueta}>Documento</Text>
-          <Opciones valor={documento} opciones={DOCUMENTOS} onCambiar={setDocumento} />
+          {completa
+            ? <Opciones valor={documento} opciones={DOCUMENTOS} onCambiar={setDocumento} />
+            : <Opciones valor="ccf" opciones={[['ccf', 'Crédito fiscal']] as const} onCambiar={() => null} />}
           <Campo placeholder="Número del documento (opcional)" value={numero} onChangeText={setNumero} />
         </View>
 
@@ -239,7 +246,7 @@ export default function NuevaCompra() {
           keyExtractor={(x) => String(x.id)}
           scrollEnabled={false}
           contentContainerStyle={{ gap: 6 }}
-          ListEmptyComponent={<Text style={e.suave}>{buscando === 'proveedor' ? 'Sin proveedores con ese nombre: toca «+ Nuevo proveedor».' : 'Sin resultados'}</Text>}
+          ListEmptyComponent={<Text style={e.suave}>{buscando === 'proveedor' ? 'Sin proveedores con ese nombre: toca «+ Nuevo proveedor».' : !completa && (catalogo?.productos.length ?? 0) === 0 ? 'Todavía no hay productos en el listado de compras. El administrador los agrega con el botón «Listado» en Compras.' : 'Sin resultados'}</Text>}
           renderItem={({ item }) => (
             <Pressable style={e.resultado} onPress={() => {
               if (buscando === 'proveedor') elegirProveedor(item as op.Proveedor); else agregar(item as op.ProductoCompra);
