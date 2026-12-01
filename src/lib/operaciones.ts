@@ -602,7 +602,18 @@ export const quitarTrabajosConError = () => api.delete<{ message: string }>('/im
 export const probarProduccion = (id: number) =>api.post<{ success: boolean; message: string }>(`/admin/impresora/${id}/test-produccion`, {}, 20000);
 
 // ── Usuarios, roles y permisos ────────────────────────────────
-export interface UsuarioLista { id: number; nombre: string; correo: string; estado: boolean; rol: string; ultimo_acceso: string | null; pin_actualizado_at: string | null }
+export interface UsuarioLista {
+  id: number; nombre: string; correo: string; estado: boolean; rol: string; ultimo_acceso: string | null; pin_actualizado_at: string | null;
+  permisos_extra?: string[]; // solo de esta persona, además de su rol
+}
+// Permisos extra de una sola persona: del_rol = ya se los da su rol (se cambia en Roles y permisos)
+export interface PermisosUsuario {
+  usuario: { id: number; nombre: string; rol: string | null; es_admin: boolean };
+  modulos: { modulo: string; permisos: { nombre: string; descripcion: string; ayuda?: string | null; del_rol: boolean; extra: boolean }[] }[];
+}
+export const getPermisosUsuario = (id: number) => api.get<PermisosUsuario>(`/admin/usuarios/${id}/permisos`);
+export const guardarPermisosUsuario = (id: number, permisos: string[]) =>
+  api.put<{ message: string; extra: string[] }>(`/admin/usuarios/${id}/permisos`, { permisos });
 export const getUsuarios = () => api.get<UsuarioLista[]>('/admin/usuarios/tabla');
 export const getRoles = async () => (await api.get<{ roles: Record<string, string> }>('/admin/roles/tabla')).roles;
 export const crearUsuario = (datos: { nombre: string; email: string; password: string; rol: string }) =>

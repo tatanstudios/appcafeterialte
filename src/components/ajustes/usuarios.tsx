@@ -9,6 +9,7 @@ import { mensajeError } from '@/lib/api';
 import { avisar, confirmar } from '@/lib/aviso';
 import { fecha } from '@/lib/formato';
 import * as op from '@/lib/operaciones';
+import { useSesion } from '@/lib/sesion';
 
 // ── Usuarios ──────────────────────────────────────────────────
 export function Usuarios() {
@@ -36,6 +37,7 @@ export function Usuarios() {
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             <Etiqueta texto={u.rol} fondo="#E0E7FF" color="#3730A3" />
+            {!!u.permisos_extra?.length && <Etiqueta texto={`+${u.permisos_extra.length} permiso(s) extra`} fondo="#DBEAFE" color="#1D4ED8" />}
             <Text style={e.suave}>{u.pin_actualizado_at ? 'Tiene PIN' : 'Sin PIN'}</Text>
             {!u.estado && <Etiqueta texto="Desactivado" fondo="#FEE2E2" color="#B91C1C" />}
           </View>
@@ -54,6 +56,8 @@ function FormUsuario({ item, roles, onCerrar, onListo }: { item: op.UsuarioLista
   const [rolId, setRolId] = useState<number | null>(idDelRol ? Number(idDelRol) : Number(Object.entries(roles).find(([, n]) => n === 'mesero')?.[0] ?? 0) || null);
   const [activo, setActivo] = useState(item?.estado ?? true);
   const [guardando, setGuardando] = useState(false);
+  const [extra, setExtra] = useState(false);
+  const { puede } = useSesion();
 
   const error = !nombre.trim() ? 'Escribe el nombre' : !/^\S+@\S+\.\S+$/.test(email.trim()) ? 'Escribe un correo válido'
     : !item && password.length < 8 ? 'La contraseña debe tener al menos 8 caracteres'
@@ -102,6 +106,76 @@ function FormUsuario({ item, roles, onCerrar, onListo }: { item: op.UsuarioLista
       <Opciones opciones={Object.entries(roles).map(([id, n]) => ({ valor: Number(id), texto: n }))} valor={rolId} onCambiar={setRolId} />
       {item && <Interruptor titulo="Activo" detalle="Desactivado no puede entrar y pierde sus sesiones abiertas" valor={activo} onCambiar={setActivo} />}
       {item?.pin_actualizado_at && <Boton titulo="Borrar su PIN (si lo olvidó)" variante="contorno" onPress={borrarPin} />}
+      {item && item.rol !== 'admin' && puede('roles.gestionar') && (
+        <Boton titulo={`Permisos extra solo para ${item.nombre}${item.permisos_extra?.length ? ` (${item.permisos_extra.length})` : ''}`}
+          variante="contorno" onPress={() => setExtra(true)} />
+      )}
+      {extra && item && <PermisosExtra usuario={item} onCerrar={() => setExtra(false)} onListo={() => { setExtra(false); onListo(); }} />}
+    </Ventana>
+  );
+}
+
+/**
+ * Permisos extra de UNA persona, además de su rol: por ejemplo darle a un mesero las entradas
+ * de inventario sin dárselas a todos los meseros. Lo que ya da su rol sale fijo (se cambia en
+ * Roles y permisos y aplica a todos los de ese rol).
+ */
+function PermisosExtra({ usuario, onCerrar, onListo }: { usuario: op.UsuarioLista; onCerrar: () => void; onListo: () => void }) {
+  const [datos, setDatos] = useState<op.PermisosUsuario | null>(null);
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [busqueda, setBusqueda] = useState('');
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    op.getPermisosUsuario(usuario.id).then((d) => {
+      setDatos(d);
+      setMarcados(new Set(d.modulos.flatMap((m) => m.permisos.filter((p) => p.extra).map((p) => p.nombre))));
+    }).catch((err) => avisar('No se pudo cargar', mensajeError(err)));
+  }, [usuario.id]);
+
+  const t = normalizar(busqueda.trim());
+  const modulos = (datos?.modulos ?? [])
+    .map((m) => ({ ...m, permisos: m.permisos.filter((p) => !t || normalizar(p.descripcion).includes(t) || normalizar(m.modulo).includes(t)) }))
+    .filter((m) => m.permisos.length > 0);
+
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      const r = await op.guardarPermisosUsuario(usuario.id, [...marcados]);
+      avisar(r.message);
+      onListo();
+    } catch (err) {
+      avisar('No se pudo guardar', mensajeError(err));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Ventana visible titulo={`Permisos extra · ${usuario.nombre}`} onCerrar={onCerrar} ancho={640}
+      subtitulo={`Lo que solo ${usuario.nombre} puede hacer, además de su rol (${usuario.rol}). Lo fijo ya se lo da su rol.`}
+      pie={<Boton estilo={{ flex: 1 }} titulo={`Guardar (${marcados.size} extra)`} cargando={guardando} deshabilitado={!datos} onPress={guardar} />}>
+      {!datos ? <Text style={e.suave}>Cargando...</Text> : (
+        <>
+          <Campo etiqueta="Buscar permiso" value={busqueda} onChangeText={setBusqueda} placeholder="Ej. inventario, gastos…" autoCapitalize="none" autoCorrect={false} />
+          {modulos.map((g) => (
+            <View key={g.modulo} style={e.bloque}>
+              <Text style={e.titulo}>{g.modulo}</Text>
+              {g.permisos.map((p) => (
+                <View key={p.nombre} style={e.permiso}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[e.texto, p.del_rol && { color: C.tenue }]}>{p.descripcion}</Text>
+                    {p.del_rol && <Text style={e.suave}>Ya lo tiene por su rol</Text>}
+                  </View>
+                  <Switch value={p.del_rol || marcados.has(p.nombre)} disabled={p.del_rol}
+                    onValueChange={(v) => setMarcados((m) => { const x = new Set(m); if (v) x.add(p.nombre); else x.delete(p.nombre); return x; })}
+                    trackColor={{ true: p.del_rol ? '#9CA3AF' : C.primario, false: '#D1D5DB' }} thumbColor="#fff" />
+                </View>
+              ))}
+            </View>
+          ))}
+        </>
+      )}
     </Ventana>
   );
 }
