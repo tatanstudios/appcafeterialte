@@ -56,6 +56,9 @@ function PestanaBoton({ activa, texto, onPress }: { activa: boolean; texto: stri
 function Producir({ recetaInicial }: { recetaInicial: number | null }) {
   const { puede } = useSesion();
   const puedeRegistrar = puede('produccion.registrar');
+  // Sin «produccion.completa» (el mesero) solo escribe lo planificado y lo producido:
+  // fecha de hoy y se descuenta lo de la receta
+  const completa = puede('produccion.completa');
 
   const [recetas, setRecetas] = useState<op.RecetaLista[]>([]);
   const [buscar, setBuscar] = useState('');
@@ -140,9 +143,9 @@ function Producir({ recetaInicial }: { recetaInicial: number | null }) {
     setGuardando(true);
     try {
       const res = await op.registrarProduccion({
-        uuid: uuid.current, receta_id: receta.id, fecha,
+        uuid: uuid.current, receta_id: receta.id, fecha: completa ? fecha : hoy(),
         cantidad_planificada: plan, cantidad_producida: prod, observaciones: obs.trim() || undefined,
-        consumos: editados ? consumos.map((c) => ({ producto_id: c.producto_id, cantidad_real: redondear(c.real) })) : undefined,
+        consumos: completa && editados ? consumos.map((c) => ({ producto_id: c.producto_id, cantidad_real: redondear(c.real) })) : undefined,
       });
       uuid.current = nuevoUuid();
       setReceta(null);
@@ -191,8 +194,12 @@ function Producir({ recetaInicial }: { recetaInicial: number | null }) {
 
           {receta && (
             <>
-              <Text style={e.subetiqueta}>Fecha</Text>
-              <SelectorFecha valor={fecha} onCambio={setFecha} />
+              {completa && (
+                <>
+                  <Text style={e.subetiqueta}>Fecha</Text>
+                  <SelectorFecha valor={fecha} onCambio={setFecha} />
+                </>
+              )}
               <View style={e.dosColumnas}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Campo etiqueta={`Planificado (${receta.unidad ?? 'unidades'})`} value={planificada} keyboardType="decimal-pad"
@@ -206,19 +213,21 @@ function Producir({ recetaInicial }: { recetaInicial: number | null }) {
               </View>
 
               {receta.ingredientes_ocultos ? <Text style={e.suave}>Tu rol no tiene permiso para ver los ingredientes de la receta.</Text> : (<>
-              <Text style={e.subetiqueta}>Ingredientes (si se usó otra cantidad, escríbela en «Real»)</Text>
+              <Text style={e.subetiqueta}>{completa ? 'Ingredientes (si se usó otra cantidad, escríbela en «Real»)' : 'Ingredientes que se descuentan'}</Text>
               <View style={e.cabeceraTabla}>
                 <Text style={[e.th, { flex: 1 }]}>Ingrediente</Text>
                 <Text style={[e.th, e.colNum]}>Receta</Text>
-                <Text style={[e.th, { width: 104, textAlign: 'center' }]}>Real</Text>
+                {completa && <Text style={[e.th, { width: 104, textAlign: 'center' }]}>Real</Text>}
                 <Text style={[e.th, e.colNum]}>Existencia</Text>
               </View>
               {consumos.map((c) => (
                 <View key={c.producto_id} style={e.fila}>
                   <Text style={[e.texto, { flex: 1 }]}>{c.producto}</Text>
                   <Text style={[e.texto, e.colNum]}>{conUnidad(c.teorica, c.unidad)}</Text>
-                  <TextInput style={e.cantidad} value={reales[c.producto_id] ?? ''} keyboardType="decimal-pad" placeholder={String(c.teorica)}
-                    placeholderTextColor={C.tenue} onChangeText={(v) => setReales((r) => ({ ...r, [c.producto_id]: v }))} />
+                  {completa && (
+                    <TextInput style={e.cantidad} value={reales[c.producto_id] ?? ''} keyboardType="decimal-pad" placeholder={String(c.teorica)}
+                      placeholderTextColor={C.tenue} onChangeText={(v) => setReales((r) => ({ ...r, [c.producto_id]: v }))} />
+                  )}
                   <Text style={[e.suave, e.colNum, c.falta && { color: C.peligro, fontWeight: '700' }]}>
                     {c.stock === null ? 'Sin control' : conUnidad(c.stock, c.unidad)}
                   </Text>
