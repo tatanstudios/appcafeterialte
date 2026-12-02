@@ -59,6 +59,8 @@ function Producir({ recetaInicial }: { recetaInicial: number | null }) {
   // Sin «produccion.completa» (el mesero) solo escribe lo planificado y lo producido:
   // fecha de hoy y se descuenta lo de la receta
   const completa = puede('produccion.completa');
+  // Sin «produccion.cantidades» (el mesero) registra una tanda: lo que rinde la receta
+  const cantidades = puede('produccion.cantidades');
 
   const [recetas, setRecetas] = useState<op.RecetaLista[]>([]);
   const [buscar, setBuscar] = useState('');
@@ -202,16 +204,19 @@ function Producir({ recetaInicial }: { recetaInicial: number | null }) {
               )}
               <View style={e.dosColumnas}>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Campo etiqueta={`Planificado (${receta.unidad ?? 'unidades'})`} value={planificada} keyboardType="decimal-pad"
+                  <Campo etiqueta={`Planificado (${receta.unidad ?? 'unidades'})`} value={planificada} keyboardType="decimal-pad" editable={cantidades}
+                    style={!cantidades ? { backgroundColor: '#F3F4F6', color: C.suave } : undefined}
                     onChangeText={(v) => { setPlanificada(v); setReales({}); }} />
                   <Text style={e.suave}>{redondear(plan / (receta.rendimiento || 1))} tanda(s)</Text>
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Campo etiqueta={`Producido (${receta.unidad ?? 'unidades'})`} value={producida} onChangeText={setProducida} keyboardType="decimal-pad" />
+                  <Campo etiqueta={`Producido (${receta.unidad ?? 'unidades'})`} value={producida} onChangeText={setProducida} keyboardType="decimal-pad" editable={cantidades}
+                    style={!cantidades ? { backgroundColor: '#F3F4F6', color: C.suave } : undefined} />
                   {plan > 0 && <Text style={e.suave}>{Math.round(prod / plan * 1000) / 10}% de lo planificado</Text>}
                 </View>
               </View>
 
+              {!cantidades && <Text style={e.suave}>Se registra una tanda: lo que rinde la receta.</Text>}
               {receta.ingredientes_ocultos ? <Text style={e.suave}>Tu rol no tiene permiso para ver los ingredientes de la receta.</Text> : (<>
               <Text style={e.subetiqueta}>{completa ? 'Ingredientes (si se usó otra cantidad, escríbela en «Real»)' : 'Ingredientes que se descuentan'}</Text>
               <View style={e.cabeceraTabla}>
