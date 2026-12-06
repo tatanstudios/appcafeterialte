@@ -68,6 +68,8 @@ export default function VentaRapida() {
   const ancho = width >= 600;
   const tresColumnas = width >= 1000;
   const [configurando, setConfigurando] = useState(false);
+  // Tocar «Venta actual» contrae o despliega sus productos; al agregar algo se despliega
+  const [contraida, setContraida] = useState(false);
 
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const [metodos, setMetodos] = useState<MetodoPago[]>([]);
@@ -252,6 +254,7 @@ export default function VentaRapida() {
   // Con extras configurados (Leche, Endulzante...) primero se eligen; si no, se suma directo
   const agregar = (p: op.ProductoPos) => {
     if (!cabe(p, 1)) return;
+    setContraida(false);
     if (p.grupos?.length) setConExtras(p);
     else { sumarSimple(p, 1); avisarAgregado(p, 1); }
   };
@@ -262,6 +265,7 @@ export default function VentaRapida() {
     setConExtras(null);
     setEditando(null);
     if (!p || !cabe(p, item.cantidad, previa?.clave)) return;
+    setContraida(false);
     const mods = item.modificadores ?? [];
     // Un id repetido es la opción pedida varias veces: cobra cada una y se muestra «Huevo extra ×2»
     const opciones = (catalogo?.grupos ?? []).flatMap((g) => g.opciones)
@@ -496,15 +500,18 @@ export default function VentaRapida() {
   const panelCarrito = (
     <View style={e.carrito}>
       <View style={e.linea}>
-        <Text style={e.subtitulo}>Venta actual</Text>
+        <Pressable onPress={() => setContraida((c) => !c)} disabled={lineas.length === 0} hitSlop={8} style={e.cabeceraVenta}>
+          <Text style={e.subtitulo}>Venta actual</Text>
+          {lineas.length > 0 && <Text style={e.suave}>{lineas.length} producto(s) {contraida ? '▸' : '▾'}</Text>}
+        </Pressable>
         {lineas.length > 0 && <Pressable onPress={vaciar} hitSlop={8}><Text style={{ color: C.peligro, fontWeight: '600' }}>Vaciar</Text></Pressable>}
       </View>
       <FlatList
-        data={lineas}
+        data={contraida ? [] : lineas}
         keyExtractor={(l) => l.clave}
         style={{ flex: 1 }}
         contentContainerStyle={{ gap: 8 }}
-        ListEmptyComponent={<Text style={[e.suave, { textAlign: 'center', padding: 16 }]}>Toca los productos para agregarlos</Text>}
+        ListEmptyComponent={<Text style={[e.suave, { textAlign: 'center', padding: 16 }]}>{lineas.length ? 'Toca «Venta actual» para ver los productos' : 'Toca los productos para agregarlos'}</Text>}
         renderItem={({ item: l }) => (
           <LineaTicket categoria={categoriaDe(l.producto)} nombre={l.producto.nombre} total={l.precio * l.cantidad}
             cantidad={l.cantidad} unidad={l.producto.permite_fraccion ? l.producto.unidad : null}
@@ -690,6 +697,7 @@ const e = StyleSheet.create({
   productoPrecio: { fontSize: 16, fontWeight: '800', color: C.primario },
   carrito: { flex: 1, backgroundColor: '#fff', borderRadius: radio, borderWidth: 1, borderColor: C.borde, padding: 12, gap: 10 },
   linea: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cabeceraVenta: { flexDirection: 'row', alignItems: 'baseline', gap: 10, flex: 1 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: radio, borderWidth: 1, borderColor: C.borde },
   itemNombre: { fontSize: 15, fontWeight: '600', color: C.texto },
   editar: { fontSize: 14, color: C.primario },

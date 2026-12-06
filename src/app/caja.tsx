@@ -141,7 +141,10 @@ export default function CajaPantalla() {
           )
         )}
 
-        <Boton titulo="Continuar" onPress={() => router.replace('/inicio')} deshabilitado={!cajaId && !cajaFija} />
+        {/* Con turno abierto se continúa al menú; sin turno, el botón es para salir sin abrirlo */}
+        {cajaId && !sinCaja && turno && !turno.turno
+          ? <Boton titulo={puede('caja.abrir') ? 'Cancelar' : 'Volver al menú'} variante="contorno" onPress={() => router.replace('/inicio')} />
+          : <Boton titulo="Continuar" onPress={() => router.replace('/inicio')} deshabilitado={!cajaId && !cajaFija} />}
       </ScrollView>
     </SafeAreaView>
   );

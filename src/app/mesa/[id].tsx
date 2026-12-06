@@ -43,6 +43,8 @@ export default function TerminalMesa() {
   const [ticketId, setTicketId] = useState<number | null>(null);
   // Cuenta ya pagada que se está mirando (solo lectura); null = la cuenta activa
   const [verPagada, setVerPagada] = useState<number | null>(null);
+  // Tocar la cuenta abierta la contrae (sigue siendo a la que se agrega); tocarla otra vez la despliega
+  const [contraida, setContraida] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [vista, setVista] = useState<Vista>('productos');
 
@@ -214,6 +216,7 @@ export default function TerminalMesa() {
     setConExtras(null);
     // Agregado: el buscador queda limpio para el siguiente producto
     setBusqueda('');
+    setContraida(false);
     porAgregar.current.push({ item, ticketId });
     if (agregando.current) return; // ya hay un envío en curso: al terminar manda lo que se juntó
     agregando.current = true;
@@ -580,6 +583,7 @@ export default function TerminalMesa() {
         {[...abiertas, ...pagadas].map((t) => {
           const pagada = t.estado === 'pagado';
           const activa = pagada ? verPagada === t.id : !pagadaVista && ticketId === t.id;
+          const desplegada = activa && (pagada || !contraida);
           const lineas = t.items.filter((i) => i.estado !== 'cancelado');
           return (
             <View key={t.id} style={[e.cuenta, activa && e.cuentaActiva]}>
@@ -588,16 +592,17 @@ export default function TerminalMesa() {
                 onPress={() => {
                   setSeleccion([]);
                   if (pagada) setVerPagada(activa ? null : t.id);
-                  else { setVerPagada(null); setTicketId(t.id); }
+                  else if (activa) setContraida((c) => !c);
+                  else { setVerPagada(null); setTicketId(t.id); setContraida(false); }
                 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={e.cuentaNombre} numberOfLines={1}>{t.nombre}</Text>
                   <Text style={e.cuentaEstado}>{pagada ? 'Pagada' : `${lineas.length} producto(s)`}</Text>
                 </View>
                 <Text style={[e.cuentaMonto, pagada && { color: C.exito }]}>{dinero(pagada ? t.total : t.por_cobrar)}</Text>
-                <Text style={e.cuentaFlecha}>{activa ? '▾' : '▸'}</Text>
+                <Text style={e.cuentaFlecha}>{desplegada ? '▾' : '▸'}</Text>
               </Pressable>
-              {activa && (
+              {desplegada && (
                 <View style={e.cuentaItems}>
                   {pagada && <Text style={e.avisoPagadaTexto}>Ya está pagada · solo para ver.</Text>}
                   {lineas.length === 0
