@@ -1,5 +1,5 @@
 // Piezas de interfaz pensadas para el tacto (botones de al menos 48 px)
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet,
   Text, TextInput, TextInputProps, View, ViewStyle,
@@ -47,6 +47,32 @@ export function Campo({ etiqueta, ...props }: TextInputProps & { etiqueta?: stri
     <View style={{ gap: 6 }}>
       {etiqueta && <Text style={s.etiqueta}>{etiqueta}</Text>}
       <TextInput placeholderTextColor={C.tenue} {...props} style={[s.campo, props.style]} />
+    </View>
+  );
+}
+
+/** Campo de contraseña o PIN con el ojito para ver lo escrito. */
+export function CampoSecreto({ etiqueta, ...props }: Omit<TextInputProps, 'secureTextEntry'> & { etiqueta?: string }) {
+  const [ver, setVer] = useState(false);
+  return (
+    <View style={{ gap: 6 }}>
+      {etiqueta && <Text style={s.etiqueta}>{etiqueta}</Text>}
+      <View>
+        <TextInput placeholderTextColor={C.tenue} autoCapitalize="none" {...props} secureTextEntry={!ver} style={[s.campo, { paddingRight: 56 }, props.style]} />
+        <Pressable onPress={() => setVer((v) => !v)} hitSlop={6} style={s.ojo} accessibilityRole="button" accessibilityLabel={ver ? 'Ocultar' : 'Ver'}>
+          <Ojo tachado={ver} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+// Ojo dibujado (sin librería de íconos): tachado mientras se ve lo escrito, para ocultarlo
+function Ojo({ tachado }: { tachado: boolean }) {
+  return (
+    <View style={s.ojoContorno}>
+      <View style={s.ojoPupila} />
+      {tachado && <View style={s.ojoRaya} />}
     </View>
   );
 }
@@ -107,6 +133,10 @@ export const s = StyleSheet.create({
   botonTexto: { fontSize: 16, fontWeight: '700' },
   botonTextoChico: { fontSize: 14, fontWeight: '600' },
   etiqueta: { fontSize: 14, fontWeight: '600', color: '#374151' },
+  ojo: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' },
+  ojoContorno: { width: 26, height: 16, borderRadius: 13, borderWidth: 2, borderColor: C.suave, alignItems: 'center', justifyContent: 'center' },
+  ojoPupila: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.suave },
+  ojoRaya: { position: 'absolute', width: 30, height: 2, backgroundColor: C.suave, transform: [{ rotate: '-35deg' }] },
   campo: { minHeight: 50, borderWidth: 1, borderColor: '#D1D5DB', borderRadius: radio, paddingHorizontal: 14, fontSize: 16, color: C.texto, backgroundColor: '#fff' },
   velo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   ventana: { width: '100%', maxHeight: '92%', backgroundColor: '#fff', borderRadius: 18, padding: 20, gap: 14 },

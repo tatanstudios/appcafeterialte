@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Boton, Campo, Teclado, Ventana } from '@/components/ui';
+import { Boton, Campo, CampoSecreto, Teclado, Ventana } from '@/components/ui';
 import { C } from '@/constants/colores';
 import { ApiError } from '@/lib/api';
 import { avisar } from '@/lib/aviso';
@@ -169,9 +169,9 @@ export function VentanaMiPin({ visible, onCerrar }: { visible: boolean; onCerrar
           <Boton estilo={{ flex: 1 }} titulo="Guardar PIN" onPress={guardar} deshabilitado={!listo} cargando={guardando} />
         </>
       }>
-      <Campo etiqueta="Tu contraseña" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
-      <Campo etiqueta="PIN nuevo (4 a 6 números)" value={pin} onChangeText={(v) => setPin(soloNumeros(v))} keyboardType="number-pad" secureTextEntry />
-      <Campo etiqueta="Repite el PIN" value={repetido} onChangeText={(v) => setRepetido(soloNumeros(v))} keyboardType="number-pad" secureTextEntry />
+      <CampoSecreto etiqueta="Tu contraseña" value={password} onChangeText={setPassword} />
+      <CampoSecreto etiqueta="PIN nuevo (4 a 6 números)" value={pin} onChangeText={(v) => setPin(soloNumeros(v))} keyboardType="number-pad" />
+      <CampoSecreto etiqueta="Repite el PIN" value={repetido} onChangeText={(v) => setRepetido(soloNumeros(v))} keyboardType="number-pad" />
       {repetido && pin !== repetido ? <Text style={e.error}>Los PIN no coinciden</Text> : null}
     </Ventana>
   );
@@ -226,9 +226,9 @@ export function VentanaMiCodigoSeguridad({ visible, onCerrar }: { visible: boole
       {usuario?.codigo_seguridad_actualizado_at
         ? <Text style={e.nota}>Último cambio: {usuario.codigo_seguridad_actualizado_at}</Text>
         : <Text style={e.error}>Todavía no tienes código: mientras tanto se autoriza con tu PIN de entrar.</Text>}
-      <Campo etiqueta="Tu contraseña" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
-      <Campo etiqueta="Código nuevo (4 a 8 números, distinto de tu PIN)" value={codigo} onChangeText={(v) => setCodigo(soloNumeros(v))} keyboardType="number-pad" secureTextEntry />
-      <Campo etiqueta="Repite el código" value={repetido} onChangeText={(v) => setRepetido(soloNumeros(v))} keyboardType="number-pad" secureTextEntry />
+      <CampoSecreto etiqueta="Tu contraseña" value={password} onChangeText={setPassword} />
+      <CampoSecreto etiqueta="Código nuevo (4 a 8 números, distinto de tu PIN)" value={codigo} onChangeText={(v) => setCodigo(soloNumeros(v))} keyboardType="number-pad" />
+      <CampoSecreto etiqueta="Repite el código" value={repetido} onChangeText={(v) => setRepetido(soloNumeros(v))} keyboardType="number-pad" />
       {repetido && codigo !== repetido ? <Text style={e.error}>Los códigos no coinciden</Text> : null}
     </Ventana>
   );
