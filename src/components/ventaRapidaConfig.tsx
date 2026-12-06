@@ -58,7 +58,7 @@ export function VentaRapidaConfig({ visible, productos, categorias, actual, onCe
       subtitulo={todo ? 'Ahora se ve todo el menú' : `Se verán ${cuantos} producto(s)`}
       pie={
         <View style={e.pie}>
-          <Boton titulo="Mostrar todo el menú" variante="contorno" deshabilitado={guardando} onPress={() => guardar({ categorias: [], productos: [] })} />
+          <Boton titulo="Mostrar todo el menú" variante="contorno" estilo={{ flex: 1 }} deshabilitado={guardando} onPress={() => guardar({ categorias: [], productos: [] })} />
           <Boton titulo="Guardar" estilo={{ flex: 1 }} cargando={guardando} onPress={() => guardar({ categorias: cats, productos: prods })} />
         </View>
       }>
@@ -111,5 +111,5 @@ const e = StyleSheet.create({
   checkTexto: { color: '#fff', fontWeight: '800' },
   nombre: { fontSize: 15, fontWeight: '600', color: C.texto },
   suave: { fontSize: 13, color: C.suave },
-  pie: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  pie: { flex: 1, flexDirection: 'row', gap: 10 },
 });

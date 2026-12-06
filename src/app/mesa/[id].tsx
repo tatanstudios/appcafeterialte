@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvisosAgregado, useAvisosAgregado } from '@/components/avisosAgregado';
 import { CobroModal, Pago } from '@/components/cobro';
 import { IngredientesModal } from '@/components/ingredientes';
+import { LineaTicket } from '@/components/lineaTicket';
 import { ModificadoresModal } from '@/components/modificadores';
 import { Boton, Campo, Cargando, Etiqueta, Ventana } from '@/components/ui';
 import { VentaCobrada, VentaCobradaDatos } from '@/components/ventaCobrada';
@@ -283,13 +284,6 @@ export default function TerminalMesa() {
     setSeleccion((s) => (s.includes(i.id) ? s.filter((x) => x !== i.id) : [...s, i.id]));
   };
 
-  const cambiarCantidad = (i: ItemOrden, delta: number) => {
-    if (i.pagado) return;
-    const nueva = i.cantidad + delta;
-    if (nueva <= 0) return quitarPendiente(i);
-    hacer(() => srv.actualizarItem(i.id, { cantidad: nueva }));
-  };
-
   const quitarPendiente = (i: ItemOrden) => hacer(() => srv.quitarItem(i.id));
 
   // El aviso CANCELADO sale en la impresora del área; si no se imprimió, hay que avisar en persona
@@ -549,44 +543,33 @@ export default function TerminalMesa() {
   );
 
   // Una línea de la cuenta: tocarla la marca para moverla a otra cuenta (separar cuentas)
+  // Sin enviar: tocar abre la ventana para modificarlo y el bote lo borra (pregunta antes).
+  // Ya enviado: tocar lo marca para moverlo y el bote lo cancela (motivo y código del administrador).
+  // Dejarlo presionado también lo marca
   const lineaItem = (i: (typeof itemsVisibles)[number]) => {
     const est = ESTADOS_ITEM[i.estado];
-    const elegido = seleccion.includes(i.id);
+    const pendiente = i.estado === 'pendiente' && !i.pagado;
+    const producto = productoDe(i.producto_id);
+    const categoria = catalogo?.categorias.find((c) => producto?.categorias.includes(c.id))?.nombre ?? null;
+    const borrar = pendiente
+      ? async () => { if (await confirmar('¿Borrar del ticket?', `${cantidad(i.cantidad)} × ${i.nombre}`, 'Borrar')) quitarPendiente(i); }
+      : !i.pagado && i.estado !== 'cancelado' ? () => pedirCancelar(i) : undefined;
     return (
-      <Pressable key={i.id} onPress={() => alternar(i)} style={[e.linea, elegido && e.lineaElegida, i.pagado && { opacity: 0.5 }]}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={e.lineaNombre}>{cantidad(i.cantidad)} × {i.nombre}</Text>
-          {i.modificadores.length > 0 && <Text style={e.suave}>{i.modificadores.map((m) => `+ ${textoModificador(m)}`).join(' · ')}</Text>}
-          {(i.texto_ajustes ?? []).length > 0 && <Text style={e.ajuste}>{i.texto_ajustes.map((t) => `! ${t}`).join(' · ')}</Text>}
-          {i.notas ? <Text style={e.nota}>“{i.notas}”</Text> : null}
-          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Etiqueta texto={i.pagado ? 'Pagado' : est.texto} fondo={i.pagado ? '#DCFCE7' : est.fondo} color={i.pagado ? '#166534' : est.color} />
-            {i.area && <Text style={e.suave}>{i.area}</Text>}
-            {/* Quién lo agregó (queda en el reporte «Quién agregó cada producto») */}
-            <Text style={e.suave}>{i.hora}{i.usuario ? ` · ${i.usuario}` : ''}</Text>
-          </View>
+      <LineaTicket key={i.id} categoria={categoria} nombre={i.nombre} total={i.subtotal} cantidad={i.cantidad}
+        unidad={producto?.permite_fraccion ? producto.unidad : null}
+        onPress={pendiente ? () => { if (!ocupado) setEditandoExtras(i); } : () => alternar(i)}
+        onLongPress={() => alternar(i)} onBorrar={ocupado ? undefined : borrar}
+        elegida={seleccion.includes(i.id)} apagada={i.pagado}>
+        {i.modificadores.length > 0 && <Text style={e.suave}>{i.modificadores.map((m) => `+ ${textoModificador(m)}`).join(' · ')}</Text>}
+        {(i.texto_ajustes ?? []).length > 0 && <Text style={e.ajuste}>{i.texto_ajustes.map((t) => `! ${t}`).join(' · ')}</Text>}
+        {i.notas ? <Text style={e.nota}>“{i.notas}”</Text> : null}
+        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Etiqueta texto={i.pagado ? 'Pagado' : est.texto} fondo={i.pagado ? '#DCFCE7' : est.fondo} color={i.pagado ? '#166534' : est.color} />
+          {i.area && <Text style={e.suave}>{i.area}</Text>}
+          {/* Quién lo agregó (queda en el reporte «Quién agregó cada producto») */}
+          <Text style={e.suave}>{i.hora}{i.usuario ? ` · ${i.usuario}` : ''}</Text>
         </View>
-        <View style={{ alignItems: 'flex-end', gap: 6 }}>
-          <Text style={e.lineaMonto}>{dinero(i.subtotal)}</Text>
-          {/* Lo ya cobrado no se cambia: ni cantidad, ni extras, ni ingredientes */}
-          {i.estado === 'pendiente' && !i.pagado ? (
-            <>
-              <View style={e.pasos}>
-                <Pressable style={e.paso} onPress={() => cambiarCantidad(i, -1)} disabled={ocupado}><Text style={e.pasoTexto}>−</Text></Pressable>
-                <Pressable style={e.paso} onPress={() => cambiarCantidad(i, 1)} disabled={ocupado}><Text style={e.pasoTexto}>+</Text></Pressable>
-              </View>
-              {(productoDe(i.producto_id)?.grupos.length ?? 0) > 0 && (
-                <Pressable onPress={() => setEditandoExtras(i)} hitSlop={8}><Text style={e.enlace}>Cambiar extras</Text></Pressable>
-              )}
-              {recetaDe(i.producto_id).length > 0 && (
-                <Pressable onPress={() => setAjustando(i)} hitSlop={8}><Text style={e.enlace}>Ingredientes</Text></Pressable>
-              )}
-            </>
-          ) : !i.pagado && i.estado !== 'cancelado' ? (
-            <Pressable onPress={() => pedirCancelar(i)} hitSlop={8}><Text style={e.quitar}>Cancelar</Text></Pressable>
-          ) : null}
-        </View>
-      </Pressable>
+      </LineaTicket>
     );
   };
 
@@ -639,7 +622,7 @@ export default function TerminalMesa() {
           <Text style={e.descuento}>Descuento {descuento}% en el próximo cobro · tocar para quitar</Text>
         </Pressable>
       ) : null}
-      {seleccion.length > 0 && <Text style={e.seleccion}>{seleccion.length} seleccionado(s) · usa «Más» para moverlos a otra cuenta</Text>}
+      {seleccion.length > 0 && <Text style={e.seleccion}>{seleccion.length} seleccionado(s) · usa «Más» para moverlos a otra cuenta (deja presionado uno sin enviar para marcarlo)</Text>}
       {sinEnviarCuenta > 0 && ticket && ticket.por_cobrar > 0 && <Text style={e.seleccion}>Envía las comandas para poder cobrar</Text>}
 
       <View style={e.acciones}>
@@ -690,6 +673,7 @@ export default function TerminalMesa() {
       <ModificadoresModal producto={conExtras} grupos={catalogo?.grupos ?? []} onCerrar={() => setConExtras(null)} onAgregar={agregar} />
       <ModificadoresModal producto={editandoExtras ? productoDe(editandoExtras.producto_id) : null} grupos={catalogo?.grupos ?? []}
         inicial={editandoExtras ? { modificadores: idsModificadores(editandoExtras.modificadores), cantidad: editandoExtras.cantidad, notas: editandoExtras.notas ?? '' } : null}
+        onIngredientes={editandoExtras && recetaDe(editandoExtras.producto_id).length ? () => { setAjustando(editandoExtras); setEditandoExtras(null); } : undefined}
         onCerrar={() => setEditandoExtras(null)} onAgregar={guardarExtras} />
 
       {ventanaCobrada}

@@ -8,6 +8,7 @@ import { BuscarCliente } from '@/components/clientes';
 import { CobroModal, Pago } from '@/components/cobro';
 import { Encabezado } from '@/components/encabezado';
 import { IngredientesModal } from '@/components/ingredientes';
+import { LineaTicket } from '@/components/lineaTicket';
 import { ModificadoresModal } from '@/components/modificadores';
 import { PedidosMostrador } from '@/components/pedidosMostrador';
 import { Boton, Campo, Cargando, Ventana } from '@/components/ui';
@@ -285,6 +286,13 @@ export default function VentaRapida() {
     setLineas((ls) => [...ls, { clave: nuevoUuid(), producto: p, ajustes: [], ...datos }]);
   };
 
+  const categoriaDe = (p: op.ProductoPos) => catalogo?.categorias.find((c) => p.categorias.includes(c.id))?.nombre ?? null;
+
+  const borrarLinea = async (l: Linea) => {
+    if (!(await confirmar('¿Borrar del ticket?', `${cantidad(l.cantidad)} × ${l.producto.nombre}`, 'Borrar'))) return;
+    setLineas((ls) => ls.filter((x) => x.clave !== l.clave));
+  };
+
   const editarLinea = (l: Linea) => {
     setEditando(l);
     setConExtras(l.producto);
@@ -303,12 +311,6 @@ export default function VentaRapida() {
     setLineas((ls) => ls.map((l) => (l.clave === linea.clave
       ? { ...l, ajustes: completos, clave: l.clave === simple(l.producto) && completos.length ? nuevoUuid() : l.clave }
       : l)));
-  };
-
-  const cambiar = (clave: string, delta: number) => {
-    const linea = lineas.find((l) => l.clave === clave);
-    if (linea && delta > 0 && !cabe(linea.producto, delta)) return;
-    setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, cantidad: l.cantidad + delta } : l)).filter((l) => l.cantidad > 0));
   };
 
   const vaciar = async () => {
@@ -504,25 +506,12 @@ export default function VentaRapida() {
         contentContainerStyle={{ gap: 8 }}
         ListEmptyComponent={<Text style={[e.suave, { textAlign: 'center', padding: 16 }]}>Toca los productos para agregarlos</Text>}
         renderItem={({ item: l }) => (
-          <View style={e.item}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Pressable onPress={() => editarLinea(l)} hitSlop={4}>
-                <Text style={e.itemNombre}>{l.producto.nombre} <Text style={e.editar}>✎</Text></Text>
-              </Pressable>
-              {detalleDe(l) !== '' && <Text style={e.extras}>{detalleDe(l)}</Text>}
-              {l.notas && <Text style={e.suave}>Nota: {l.notas}</Text>}
-              <Text style={e.suave}>{dinero(l.precio)} c/u{l.producto.area ? ` · ${l.producto.area}` : ''}</Text>
-              {l.producto.receta?.length > 0 && (
-                <Pressable onPress={() => setAjustando(l)} hitSlop={6} style={e.ingredientes}>
-                  <Text style={e.ingredientesTexto}>{l.ajustes.length ? 'Cambiar ingredientes' : 'Ingredientes'}</Text>
-                </Pressable>
-              )}
-            </View>
-            <Pressable style={e.paso} onPress={() => cambiar(l.clave, -1)}><Text style={e.pasoTexto}>−</Text></Pressable>
-            <Text style={e.numero}>{cantidad(l.cantidad)}</Text>
-            <Pressable style={e.paso} onPress={() => cambiar(l.clave, 1)}><Text style={e.pasoTexto}>+</Text></Pressable>
-            <Text style={e.itemTotal}>{dinero(l.precio * l.cantidad)}</Text>
-          </View>
+          <LineaTicket categoria={categoriaDe(l.producto)} nombre={l.producto.nombre} total={l.precio * l.cantidad}
+            cantidad={l.cantidad} unidad={l.producto.permite_fraccion ? l.producto.unidad : null}
+            onPress={() => editarLinea(l)} onBorrar={() => borrarLinea(l)}>
+            {detalleDe(l) !== '' && <Text style={e.extras}>{detalleDe(l)}</Text>}
+            {l.notas && <Text style={e.suave}>Nota: {l.notas}</Text>}
+          </LineaTicket>
         )}
       />
       {encargo && (
@@ -677,6 +666,7 @@ export default function VentaRapida() {
 
       <ModificadoresModal producto={conExtras} grupos={catalogo.grupos ?? []} onAgregar={agregarConExtras}
         inicial={editando ? { modificadores: editando.modificadores, cantidad: editando.cantidad, notas: editando.notas } : null}
+        onIngredientes={editando?.producto.receta?.length ? () => { setAjustando(editando); setConExtras(null); setEditando(null); } : undefined}
         onCerrar={() => { setConExtras(null); setEditando(null); }} />
 
       <IngredientesModal visible={!!ajustando} titulo={ajustando?.producto.nombre ?? ''} receta={ajustando?.producto.receta ?? []}

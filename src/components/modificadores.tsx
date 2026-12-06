@@ -19,7 +19,8 @@ const conOpcion = (g: GrupoModificador, actual: number[], o: Opcion, veces: numb
 
 // inicial: al editar una línea ya agregada, abre con lo que tenía elegido
 type Inicial = { modificadores: number[]; cantidad: number; notas?: string };
-type Props = { grupos: GrupoModificador[]; onCerrar: () => void; onAgregar: (item: ItemNuevo) => void; inicial?: Inicial | null };
+// onIngredientes: al editar un plato con receta, botón para cambiar sus ingredientes
+type Props = { grupos: GrupoModificador[]; onCerrar: () => void; onAgregar: (item: ItemNuevo) => void; inicial?: Inicial | null; onIngredientes?: () => void };
 
 // Se monta de cero por producto: cada vez empieza sin extras, cantidad 1 y sin nota
 // Sirve para la mesa y la venta rápida: solo usa id, nombre, precio y grupos
@@ -29,7 +30,7 @@ export function ModificadoresModal({ producto, ...props }: Props & { producto: P
   return producto ? <Contenido key={producto.id} producto={producto} {...props} /> : null;
 }
 
-function Contenido({ producto, grupos, onCerrar, onAgregar, inicial }: Props & { producto: ProductoConExtras }) {
+function Contenido({ producto, grupos, onCerrar, onAgregar, inicial, onIngredientes }: Props & { producto: ProductoConExtras }) {
   // Las obligatorias empiezan marcadas (también al editar una línea que no las tenía)
   const [elegidos, setElegidos] = useState<number[]>(() => {
     const ids = inicial?.modificadores ?? [];
@@ -155,6 +156,7 @@ function Contenido({ producto, grupos, onCerrar, onAgregar, inicial }: Props & {
       </View>
 
       <Campo etiqueta="Nota para cocina" value={notas} onChangeText={setNotas} placeholder="Sin cebolla, bien tostado..." maxLength={200} />
+      {onIngredientes && <Boton titulo="Cambiar ingredientes" variante="contorno" onPress={onIngredientes} />}
     </Ventana>
   );
 }
