@@ -30,8 +30,8 @@ export default function Turno() {
   const { cajaId, cajaFija, puede, usuario, bloquear } = useSesion();
   const { cola, enLinea, sincronizar } = useConexion();
   const { width } = useWindowDimensions();
-  // Quien está en la caja pide ingresos/egresos; sin caja.movimientos los autoriza el administrador
-  const pideMovimientos = ['caja.movimientos', 'caja.abrir', 'caja.cerrar', 'pos.vender'].some(puede);
+  // Con caja.pedir_movimientos (sin caja.movimientos) cada ingreso/egreso lo autoriza el administrador
+  const pideMovimientos = puede('caja.movimientos') || puede('caja.pedir_movimientos');
   const [datos, setDatos] = useState<Datos | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -207,7 +207,7 @@ export default function Turno() {
             </View>
 
             <View style={e.acciones}>
-              {/* Sin caja.movimientos también salen: al guardar se pide el código de seguridad del administrador */}
+              {/* Con solo caja.pedir_movimientos, al guardar se pide el código de seguridad del administrador */}
               {!ajeno && pideMovimientos && <Boton estilo={e.accion} titulo="+ Ingreso" variante="exito" onPress={() => setMovimiento('ingreso')} />}
               {!ajeno && pideMovimientos && <Boton estilo={e.accion} titulo="− Egreso" variante="peligro" onPress={() => setMovimiento('egreso')} />}
               {(puede('caja.movimientos') || puede('pos.vender')) && <Boton estilo={e.accion} titulo="Abrir cajón" variante="contorno" onPress={() => setAbriendoCajon(true)} />}
