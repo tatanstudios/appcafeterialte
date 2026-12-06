@@ -30,6 +30,8 @@ export default function Turno() {
   const { cajaId, cajaFija, puede, usuario, bloquear } = useSesion();
   const { cola, enLinea, sincronizar } = useConexion();
   const { width } = useWindowDimensions();
+  // Quien está en la caja pide ingresos/egresos; sin caja.movimientos los autoriza el administrador
+  const pideMovimientos = ['caja.movimientos', 'caja.abrir', 'caja.cerrar', 'pos.vender'].some(puede);
   const [datos, setDatos] = useState<Datos | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -205,8 +207,9 @@ export default function Turno() {
             </View>
 
             <View style={e.acciones}>
-              {!ajeno && puede('caja.movimientos') && <Boton estilo={e.accion} titulo="+ Ingreso" variante="exito" onPress={() => setMovimiento('ingreso')} />}
-              {!ajeno && puede('caja.movimientos') && <Boton estilo={e.accion} titulo="− Egreso" variante="peligro" onPress={() => setMovimiento('egreso')} />}
+              {/* Sin caja.movimientos también salen: al guardar se pide el código de seguridad del administrador */}
+              {!ajeno && pideMovimientos && <Boton estilo={e.accion} titulo="+ Ingreso" variante="exito" onPress={() => setMovimiento('ingreso')} />}
+              {!ajeno && pideMovimientos && <Boton estilo={e.accion} titulo="− Egreso" variante="peligro" onPress={() => setMovimiento('egreso')} />}
               {(puede('caja.movimientos') || puede('pos.vender')) && <Boton estilo={e.accion} titulo="Abrir cajón" variante="contorno" onPress={() => setAbriendoCajon(true)} />}
               {(puede('caja.arqueo') || puede('caja.cerrar')) && <Boton estilo={e.accion} titulo="Corte X" variante="contorno" onPress={() => imprimirCorte(turno.id)} />}
               {puede('caja.cerrar') && <Boton estilo={e.accion} titulo="Cerrar turno" onPress={pedirCierre} />}
@@ -248,7 +251,7 @@ export default function Turno() {
                     <Text style={e.suave}>{hora(m.fecha)} · {m.tipo_texto} · {m.metodo_pago ?? ''} · {m.usuario ?? ''}</Text>
                   </View>
                   <Text style={[e.monto, { color: m.entrada ? C.exito : C.peligro }]}>{m.entrada ? '+' : '−'}{dinero(m.monto)}</Text>
-                  {m.manual && !m.anulado && puede('caja.movimientos') && (
+                  {m.manual && !m.anulado && pideMovimientos && (
                     <Pressable onPress={() => { setMotivo(''); setAnulando(m); }} hitSlop={8}><Text style={e.anular}>Anular</Text></Pressable>
                   )}
                 </View>

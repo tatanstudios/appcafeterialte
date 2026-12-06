@@ -1,7 +1,7 @@
 // Piezas de interfaz pensadas para el tacto (botones de al menos 48 px)
 import { ReactNode, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet,
+  ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet,
   Text, TextInput, TextInputProps, View, ViewStyle,
 } from 'react-native';
 
@@ -78,15 +78,16 @@ function Ojo({ tachado }: { tachado: boolean }) {
 }
 
 /** Ventana centrada sobre la pantalla. */
-// soloConX: no se cierra al tocar afuera ni con el botón atrás de Android, solo con la ✕
-// (para formularios largos donde cerrarla por error haría perder lo escrito)
-export function Ventana({ visible, titulo, subtitulo, onCerrar, children, ancho = 520, pie, soloConX }: {
+// Solo se cierra con su ✕ (o el botón Cancelar de cada ventana): tocar afuera únicamente
+// esconde el teclado, y el botón atrás de Android no la cierra, para no perder lo escrito.
+// soloConX queda por compatibilidad: ahora todas las ventanas se comportan así.
+export function Ventana({ visible, titulo, subtitulo, onCerrar, children, ancho = 520, pie }: {
   visible: boolean; titulo: string; subtitulo?: string; onCerrar: () => void; children: ReactNode; ancho?: number; pie?: ReactNode; soloConX?: boolean;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={soloConX ? () => null : onCerrar} supportedOrientations={['portrait', 'landscape']}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => Keyboard.dismiss()} supportedOrientations={['portrait', 'landscape']}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.velo}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={soloConX ? undefined : onCerrar} accessibilityLabel={soloConX ? undefined : 'Cerrar'} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => Keyboard.dismiss()} accessible={false} />
         <View style={[s.ventana, { maxWidth: ancho }]}>
           <View style={s.ventanaCabecera}>
             <View style={{ flex: 1 }}>
