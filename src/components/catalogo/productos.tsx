@@ -247,7 +247,7 @@ function FormProducto({ producto, usados = [], onCerrar, onGuardado }: { product
       {producto && <Interruptor titulo="Activo" detalle="Si lo apagas deja de aparecer en ventas y compras" valor={d.activo} onCambiar={(v) => cambiar({ activo: v })} />}
 
       {/* Bloques de extras (Tipo de leche, Salsa...) como en las apps de delivery; un producto nuevo se guarda primero */}
-      {llevaExtras && puede('mesas.configurar') && (
+      {llevaExtras && (puede('mesas.configurar') || puede('productos.gestionar')) && (
         <>
           <Seccion titulo="Extras (modificadores)" />
           {producto ? <BloquesProducto productoId={producto.id} nombre={d.nombre || producto.nombre} />
