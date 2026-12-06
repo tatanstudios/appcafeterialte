@@ -5,11 +5,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Encabezado } from '@/components/encabezado';
 import { VentanaMotivo } from '@/components/motivo';
+import { PorComprar } from '@/components/porComprar';
 import { Boton, Campo, Cargando, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { mensajeError } from '@/lib/api';
 import { avisar, avisarYEsperar, confirmar } from '@/lib/aviso';
-import { cantidad, dinero, fecha, hora, nuevoUuid } from '@/lib/formato';
+import { dinero, fecha, hora, nuevoUuid } from '@/lib/formato';
 import * as op from '@/lib/operaciones';
 import { useConexion } from '@/lib/conexion';
 import { useSesion } from '@/lib/sesion';
@@ -229,15 +230,8 @@ export default function Turno() {
                   ))}
                 </View>
 
-                <View style={[e.bloque, { flex: 1 }]}>
-                  <Text style={e.subtitulo}>Por comprar</Text>
-                  {r.por_comprar.length === 0 && <Text style={[e.suave, { color: C.exito }]}>Nada bajo el mínimo</Text>}
-                  {r.por_comprar.map((p) => (
-                    <View key={p.producto_id} style={e.linea}>
-                      <Text style={e.texto}>{p.producto}</Text>
-                      <Text style={[e.texto, { color: C.aviso }]}>hay {cantidad(p.stock_actual)} {p.unidad ?? ''} · mín {cantidad(p.stock_minimo)}</Text>
-                    </View>
-                  ))}
+                <View style={{ flex: 1 }}>
+                  <PorComprar productos={r.por_comprar} stockNegativo={r.stock_negativo} />
                 </View>
               </View>
             )}

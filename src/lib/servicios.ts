@@ -42,6 +42,7 @@ export const getTurnoActual = (cajaId: number) =>
     turno_anterior?: { cerro: string | null; cerrado_at: string | null; efectivo_contado: number | null } | null;
     fondo_sugerido?: number | null; // lo que quedó en la gaveta al cerrar el turno anterior
     por_comprar?: { producto_id: number; producto: string; unidad: string | null; stock_actual: number; stock_minimo: number }[];
+    stock_negativo?: boolean; // el negocio permite vender sin existencia: «Por comprar» sale en gris
     // Con turno abierto: efectivo que debería haber (null con cierre ciego)
     resumen?: { efectivo_esperado: number | null } }>(
     `/caja/turno-actual?caja_id=${cajaId}`);

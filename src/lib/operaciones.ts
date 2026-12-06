@@ -112,6 +112,7 @@ export interface TurnoDetalle {
     por_metodo: { metodo_pago_id: number; nombre: string; neto: number }[];
     ventas_por_usuario: { usuario_id: number; usuario: string | null; cantidad: number; total: number }[];
     por_comprar: { producto_id: number; producto: string; unidad: string | null; stock_actual: number; stock_minimo: number }[];
+    stock_negativo?: boolean; // el negocio permite vender sin existencia: «Por comprar» sale en gris
     consumo: { producto_id: number; producto: string; unidad: string | null; vendido: number; consumo_interno: number; costo: number }[];
   };
   movimientos: MovimientoCaja[];

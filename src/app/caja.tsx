@@ -3,11 +3,12 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PorComprar } from '@/components/porComprar';
 import { Boton, Campo, Cargando } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { mensajeError } from '@/lib/api';
 import { avisar } from '@/lib/aviso';
-import { cantidad, dinero, fecha } from '@/lib/formato';
+import { dinero, fecha } from '@/lib/formato';
 import { abrirTurno, getCatalogosCaja, getTurnoActual } from '@/lib/servicios';
 import { useSesion } from '@/lib/sesion';
 import { Caja } from '@/lib/tipos';
@@ -106,16 +107,7 @@ export default function CajaPantalla() {
               <Text style={e.subtitulo}>No hay turno abierto</Text>
               {turno.turno_anterior && <Text style={e.suave}>Último cierre: {turno.turno_anterior.cerro} · {fecha(turno.turno_anterior.cerrado_at)}</Text>}
 
-              {(turno.por_comprar?.length ?? 0) > 0 && (
-                <View style={e.compras}>
-                  <Text style={e.comprasTitulo}>Por comprar (quedó en su mínimo)</Text>
-                  {turno.por_comprar!.map((p) => (
-                    <Text key={p.producto_id} style={e.comprasLinea}>
-                      {p.producto}: hay {cantidad(p.stock_actual)} {p.unidad ?? ''} · mín. {cantidad(p.stock_minimo)}
-                    </Text>
-                  ))}
-                </View>
-              )}
+              <PorComprar titulo="Por comprar (quedó en su mínimo)" productos={turno.por_comprar ?? []} stockNegativo={turno.stock_negativo} />
 
               {puede('caja.abrir') ? (
                 <>
@@ -163,7 +155,4 @@ const e = StyleSheet.create({
   caja: { flexGrow: 1, minWidth: 200, padding: 16, borderRadius: radio, borderWidth: 2, borderColor: C.borde, backgroundColor: '#fff', gap: 4 },
   cajaNombre: { fontSize: 18, fontWeight: '700', color: C.texto },
   bloque: { backgroundColor: '#fff', borderRadius: radio, padding: 16, gap: 12, borderWidth: 1, borderColor: C.borde },
-  compras: { backgroundColor: C.marcaClaro, borderRadius: radio, padding: 12, gap: 4 },
-  comprasTitulo: { fontWeight: '700', color: C.marca },
-  comprasLinea: { color: '#78350F', fontSize: 14 },
 });
