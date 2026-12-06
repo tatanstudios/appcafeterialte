@@ -18,6 +18,7 @@ const MODULOS: Modulo[] = [
   { titulo: 'Mesas', detalle: 'Tomar órdenes, enviar comandas y cobrar', ruta: '/mesas', color: C.ocupada, permisos: ['pos.vender'] },
   { titulo: 'Venta rápida', detalle: 'Mostrador: cobrar sin mesa', ruta: '/venta', color: C.primario, permisos: ['pos.vender'] },
   { titulo: 'Caja y turno', detalle: 'Ingresos, egresos, cierre y cambio de turno', ruta: '/turno', color: C.exito, permisos: ['caja.abrir', 'caja.cerrar', 'caja.movimientos'], sinTurno: true },
+  { titulo: 'Monitor de cajas', detalle: 'Cómo va el dinero de todas las cajas', ruta: '/monitor' as Href, color: '#047857', permisos: ['caja.historial'], sinTurno: true },
   { titulo: 'Ventas', detalle: 'Historial, reimprimir y anular', ruta: '/ventas', color: '#7C3AED', permisos: ['pos.historial', 'pos.vender'] },
   { titulo: 'Clientes', detalle: 'Crédito, lo que deben y abonos', ruta: '/clientes' as Href, color: '#1D4ED8', permisos: ['clientes.ver', 'clientes.gestionar', 'cuentas_cobrar.gestionar'] },
   { titulo: 'Pedidos especiales', detalle: 'Encargos con fecha de entrega y anticipo', ruta: '/pedidos' as Href, color: '#7C3AED', permisos: ['pedidos.gestionar'] },

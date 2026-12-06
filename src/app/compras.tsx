@@ -9,7 +9,7 @@ import { VentanaListadoCompras } from '@/components/listadoCompras';
 import { VentanaMotivo } from '@/components/motivo';
 import { Boton, Etiqueta } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
-import { dinero, fecha } from '@/lib/formato';
+import { cantidad, dinero, fecha } from '@/lib/formato';
 import * as op from '@/lib/operaciones';
 import { useListaPaginada } from '@/lib/paginado';
 import { useSesion } from '@/lib/sesion';
@@ -22,6 +22,7 @@ export default function Compras() {
   const [rango, setRango] = useState(() => rangoDe('30'));
   const [anulando, setAnulando] = useState<op.CompraLista | null>(null);
   const [listado, setListado] = useState(false);
+  const [porProducto, setPorProducto] = useState(false);
   const cerrarListado = useCallback(() => setListado(false), []);
 
   const pedir = useCallback((page: number) => op.getCompras({ desde: rango.desde, hasta: rango.hasta, page, per_page: 50 }), [rango]);
@@ -40,7 +41,36 @@ export default function Compras() {
           </>
         } />
       <FiltroFechas valor={rango} onCambio={setRango} />
+      <View style={e.vistas}>
+        {([[false, 'Por compra'], [true, 'Cuánto llegó y cuánto costó']] as const).map(([v, t]) => (
+          <Pressable key={t} onPress={() => setPorProducto(v)} style={[e.vista, porProducto === v && e.vistaActiva]}>
+            <Text style={[e.vistaTexto, porProducto === v && { color: '#fff' }]}>{t}</Text>
+          </Pressable>
+        ))}
+      </View>
       {error ? <Text style={e.error}>{error}</Text> : null}
+      {porProducto ? (
+        <FlatList
+          data={datos?.por_producto ?? []}
+          keyExtractor={(p) => String(p.producto_id)}
+          contentContainerStyle={e.lista}
+          ListEmptyComponent={<Text style={e.vacio}>{datos ? 'No llegó nada en este periodo' : 'Cargando...'}</Text>}
+          ListFooterComponent={(datos?.por_producto.length ?? 0) > 0
+            ? <Text style={e.pie}>En la unidad del inventario (lo comprado por quintal o docena se suma en libras o unidades). Sin IVA.</Text> : undefined}
+          renderItem={({ item: p }) => (
+            <View style={e.compra}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={e.titulo}>{p.producto}</Text>
+                <Text style={e.suave}>{p.compras} compra(s) · promedio {dinero(p.costo_promedio)}{p.unidad ? ` / ${p.unidad}` : ''}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                <Text style={e.llego}>Llegó {cantidad(p.cantidad)}{p.unidad ? ` ${p.unidad}` : ''}</Text>
+                <Text style={e.total}>{dinero(p.costo)}</Text>
+              </View>
+            </View>
+          )}
+        />
+      ) : (
       <FlatList
         data={items}
         ListFooterComponent={<VerMas hayMas={hayMas} cargando={cargandoMas} onPress={verMas} />}
@@ -53,6 +83,9 @@ export default function Compras() {
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={e.titulo}>{c.proveedor} · {c.numero}</Text>
               <Text style={e.suave}>{fecha(c.fecha)} · {DOCUMENTOS[c.tipo_documento] ?? c.tipo_documento}{c.numero_documento ? ` ${c.numero_documento}` : ''} · {c.usuario}</Text>
+              {!!c.productos?.length && (
+                <Text style={e.llegoLinea}>{c.productos.map((i) => `${cantidad(i.cantidad)}${i.unidad ? ` ${i.unidad}` : ''} ${i.producto}`).join(' · ')}</Text>
+              )}
             </View>
             <View style={{ alignItems: 'flex-end', gap: 4 }}>
               <Text style={[e.total, c.estado === 'anulada' && { textDecorationLine: 'line-through', color: C.tenue }]}>{dinero(c.total)}</Text>
@@ -65,7 +98,8 @@ export default function Compras() {
           </Pressable>
         )}
       />
-      {puede('compras.gestionar') && (datos?.compras.length ?? 0) > 0 && <Text style={e.pie}>Toca una compra para anularla.</Text>}
+      )}
+      {!porProducto && puede('compras.gestionar') && (datos?.compras.length ?? 0) > 0 && <Text style={e.pie}>Toca una compra para anularla.</Text>}
 
       <VentanaMotivo visible={!!anulando} titulo={`Anular compra ${anulando?.numero ?? ''}`}
         subtitulo={anulando ? `${anulando.proveedor} · ${dinero(anulando.total)}` : undefined}
@@ -86,5 +120,11 @@ const e = StyleSheet.create({
   titulo: { fontSize: 16, fontWeight: '700', color: C.texto },
   suave: { fontSize: 13, color: C.suave },
   total: { fontSize: 18, fontWeight: '800', color: C.texto },
+  vistas: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 8, maxWidth: 900, width: '100%', alignSelf: 'center' },
+  vista: { paddingHorizontal: 16, height: 42, justifyContent: 'center', borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: C.borde },
+  vistaActiva: { backgroundColor: C.primario, borderColor: C.primario },
+  vistaTexto: { fontWeight: '600', color: C.texto },
+  llego: { fontSize: 14, fontWeight: '600', color: C.suave },
+  llegoLinea: { fontSize: 14, color: C.texto },
   pie: { textAlign: 'center', color: C.tenue, fontSize: 13, paddingBottom: 12 },
 });

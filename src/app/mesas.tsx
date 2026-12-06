@@ -56,11 +56,12 @@ export default function Mesas() {
   return (
     <SafeAreaView style={e.pantalla} edges={['top', 'left', 'right', 'bottom']}>
       <View style={e.cabecera}>
+        {/* Volver al menú: a la izquierda, como en el resto de pantallas */}
+        <Boton titulo="‹ Menú" variante="contorno" chico onPress={() => (router.canGoBack() ? router.back() : router.replace('/inicio'))} />
         <View style={{ flex: 1 }}>
           <Text style={e.titulo}>Mesas</Text>
           <Text style={e.suave}>{usuario?.nombre} · {ocupadas.length} ocupada(s)</Text>
         </View>
-        <Boton titulo="‹ Menú" variante="contorno" chico onPress={() => (router.canGoBack() ? router.back() : router.replace('/inicio'))} />
       </View>
 
       {zonas.length > 0 && (

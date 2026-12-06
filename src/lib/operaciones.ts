@@ -18,13 +18,20 @@ export interface ProductoPos {
   consumo_interno: boolean; area: string | null; stock: number | null; bajo_minimo: boolean;
   grupos: number[]; receta: IngredienteReceta[];
   alcanza?: number | null; // platos con receta: cuántos alcanzan con los insumos (null = sin límite)
+  en_venta_rapida?: boolean; // sale en Venta rápida (lo elige el administrador); sin dato = sí
 }
 
 export const getCatalogoPos = () =>
   api.get<{
     productos: ProductoPos[]; categorias: { id: number; nombre: string }[]; grupos: GrupoModificador[];
     permitir_stock_negativo?: boolean;
+    venta_rapida?: VentaRapidaConfig;
   }>('/pos/catalogo');
+
+// Qué sale en Venta rápida: categorías completas y productos sueltos (las dos vacías = todo el menú)
+export interface VentaRapidaConfig { categorias: number[]; productos: number[] }
+export const guardarVentaRapida = (datos: VentaRapidaConfig) =>
+  api.put<{ message: string; venta_rapida: VentaRapidaConfig }>('/pos/venta-rapida', datos);
 
 export const registrarVenta = (datos: {
   uuid: string; caja_id: number;
@@ -138,7 +145,10 @@ export interface Unidad { id: number; nombre: string; abreviatura: string | null
 export interface CompraLista {
   id: number; numero: string; proveedor: string | null; fecha: string; tipo_documento: string; numero_documento: string | null;
   condicion: 'contado' | 'credito'; total: number; saldo: number; estado: string; usuario: string | null;
+  productos?: { producto: string | null; cantidad: number; unidad: string | null; subtotal: number }[];
 }
+// Lo que llegó de un producto en el periodo (en su unidad de inventario) y cuánto costó
+export interface CompraPorProducto { producto_id: number; producto: string | null; cantidad: number; unidad: string | null; costo: number; costo_promedio: number; compras: number }
 
 export const getProveedores = async () => (await api.get<{ proveedores: Proveedor[] }>('/compras/proveedores')).proveedores;
 
@@ -150,7 +160,7 @@ export const guardarListadoCompras = (productoIds: number[]) => api.put<{ total:
 export const getCatalogoCompras = () => api.get<{ productos: ProductoCompra[]; unidades: Unidad[] }>('/compras/catalogo');
 
 export const getCompras = (filtros: { desde?: string; hasta?: string; page?: number; per_page?: number }) =>
-  api.get<{ compras: CompraLista[]; totales: { total: number }; pagina: number; total_paginas: number; total: number }>(`/compras${consulta(filtros)}`);
+  api.get<{ compras: CompraLista[]; por_producto: CompraPorProducto[]; totales: { total: number }; pagina: number; total_paginas: number; total: number }>(`/compras${consulta(filtros)}`);
 
 export const registrarCompra = (datos: {
   uuid: string; proveedor_id: number | null; fecha: string; tipo_documento: string; numero_documento?: string;
@@ -526,6 +536,29 @@ export interface TurnoLista {
 }
 export const getHistorialTurnos = (filtros: { desde?: string; hasta?: string; caja_id?: number; page?: number; per_page?: number }) =>
   api.get<{ turnos: TurnoLista[]; totales: { turnos: number; ventas: number; faltantes: number; sobrantes: number }; pagina?: number; total_paginas?: number }>(`/caja/turnos${consulta(filtros)}`);
+
+// ── Monitor de cajas (administrador): todas las cajas en vivo ──
+export interface MonitorMetodo { metodo_pago_id: number | null; nombre: string; afecta_efectivo: boolean; entradas: number; salidas: number; neto: number }
+interface MonitorTotales { ventas: number; devoluciones: number; ingresos: number; egresos: number; num_ventas: number }
+export interface MonitorCaja {
+  id: number; nombre: string; activo: boolean; estado: 'abierta' | 'cerrada'; efectivo_en_gaveta: number | null;
+  turno: (MonitorTotales & {
+    id: number; usuario_apertura: string | null; abierto_at: string; fondo_inicial: number; efectivo_esperado: number;
+    por_metodo: MonitorMetodo[]; ventas_por_usuario: { usuario: string | null; cantidad: number; total: number }[];
+    ultimo_arqueo: { fecha: string; total_contado: number; diferencia: number } | null; ultimo_movimiento: string | null;
+  }) | null;
+  ultimo_cierre: { id: number; cerrado_at: string | null; cerro: string | null; total_ventas: number; efectivo_contado: number | null; diferencia: number | null } | null;
+}
+export interface MonitorCajas {
+  fecha: string; generado: string;
+  resumen: {
+    cajas_abiertas: number; cajas: number; efectivo_en_cajas: number; por_metodo_hoy: MonitorMetodo[];
+    ventas_hoy: number; devoluciones_hoy: number; ingresos_hoy: number; egresos_hoy: number; num_ventas_hoy: number;
+  };
+  cajas: MonitorCaja[];
+  cierres_recientes: TurnoLista[];
+}
+export const getMonitorCajas = () => api.get<MonitorCajas>('/caja/monitor');
 
 // ── Mesas y cocina: áreas, categorías y terminales ────────────
 export interface AreaPrep { id: number; nombre: string; color: string | null; impresora_id: number | null; activo: boolean }

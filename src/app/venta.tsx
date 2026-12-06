@@ -20,6 +20,7 @@ import { cantidad, dinero, nuevoUuid } from '@/lib/formato';
 import * as op from '@/lib/operaciones';
 import { esErrorDeRed, useConexion, VentaEnCola } from '@/lib/conexion';
 import { getCatalogosCaja, getTurnoActual } from '@/lib/servicios';
+import { VentaRapidaConfig } from '@/components/ventaRapidaConfig';
 import { actualizarConfiguracionImpresion, imprimirVentaOffline } from '@/lib/impresion/offline';
 import { construirVentaOffline } from '@/lib/ventaOffline';
 import * as almacen from '@/lib/storage';
@@ -62,7 +63,10 @@ export default function VentaRapida() {
   const [ultimaOffline, setUltimaOffline] = useState<VentaEnCola | null>(null);
   const verExistencias = puede('pos.ver_existencias');
   const { width } = useWindowDimensions();
-  const ancho = width >= 900;
+  // Tablet (también en vertical): productos a la izquierda y la venta a la derecha, como en Mesas
+  const ancho = width >= 600;
+  const tresColumnas = width >= 1000;
+  const [configurando, setConfigurando] = useState(false);
 
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const [metodos, setMetodos] = useState<MetodoPago[]>([]);
@@ -189,7 +193,9 @@ export default function VentaRapida() {
 
   const productos = useMemo(() => {
     const t = sinTildes(busqueda.trim());
+    // Sin buscar: solo lo elegido para Venta rápida; al buscar (o escanear) se encuentra todo
     return (catalogo?.productos ?? []).filter((p) =>
+      (t || p.en_venta_rapida !== false) &&
       (!categoria || p.categorias.includes(categoria)) &&
       (!t || sinTildes(p.nombre).includes(t) || p.sku?.toLowerCase() === t || p.codigo_barras === t));
   }, [catalogo, categoria, busqueda]);
@@ -453,7 +459,7 @@ export default function VentaRapida() {
       <TextInput style={e.buscar} value={busqueda} onChangeText={setBusqueda} placeholder="Buscar producto o código" placeholderTextColor={C.tenue} />
       {/* Todas las categorías a la vista: pasan a otra fila si no caben */}
       <View style={e.categorias}>
-        {[{ id: 0, nombre: 'Todo' }, ...catalogo.categorias].map((c) => {
+        {[{ id: 0, nombre: 'Todo' }, ...catalogo.categorias.filter((c) => catalogo.productos.some((p) => p.en_venta_rapida !== false && p.categorias.includes(c.id)))].map((c) => {
           const activa = (categoria ?? 0) === c.id;
           return (
             <Pressable key={c.id} onPress={() => setCategoria(c.id || null)} style={[e.chip, activa && e.chipActivo]}>
@@ -464,13 +470,13 @@ export default function VentaRapida() {
       </View>
       <FlatList
         data={productos}
-        key={ancho ? 'a' : 'b'}
-        numColumns={ancho ? 3 : 2}
+        key={tresColumnas ? 'a' : 'b'}
+        numColumns={tresColumnas ? 3 : 2}
         keyExtractor={(p) => String(p.id)}
         columnWrapperStyle={{ gap: 10 }}
         contentContainerStyle={{ gap: 10, paddingBottom: 24 }}
         renderItem={({ item: p }) => (
-          <Pressable onPress={() => agregar(p)} style={({ pressed }) => [e.producto, { maxWidth: ancho ? '32%' : '49%', borderTopColor: p.color ?? C.primario, opacity: agotado(p) ? 0.45 : pressed ? 0.7 : 1 }]}>
+          <Pressable onPress={() => agregar(p)} style={({ pressed }) => [e.producto, { maxWidth: tresColumnas ? '32%' : '49%', borderTopColor: p.color ?? C.primario, opacity: agotado(p) ? 0.45 : pressed ? 0.7 : 1 }]}>
             <Text style={e.productoNombre} numberOfLines={2}>{p.nombre}</Text>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
               <Text style={e.productoPrecio}>{p.consumo_interno ? 'Consumo interno' : dinero(p.precio)}</Text>
@@ -594,8 +600,19 @@ export default function VentaRapida() {
   return (
     <SafeAreaView style={e.pantalla} edges={['top', 'left', 'right', 'bottom']}>
       <Encabezado titulo="Venta rápida" subtitulo={ultima ? `Última: ${ultima.numero} · ${dinero(ultima.total)}${ultima.cambio > 0 ? ` · cambio ${dinero(ultima.cambio)}` : ''}` : 'Mostrador'}
-        derecha={<Boton titulo={`Por cobrar (${pedidos.length})`} chico variante={pedidos.length ? 'primario' : 'contorno'}
-          onPress={() => (enLinea ? (cargarPedidos(), setVerPedidos(true)) : avisar('Sin conexión con el servidor', 'Los pedidos por cobrar se ven cuando vuelva la conexión.'))} />} />
+        derecha={
+          <>
+            {/* Solo el administrador elige qué productos salen en Venta rápida */}
+            {puede('configuracion.gestionar') && (
+              <Boton titulo="Elegir productos" chico variante="contorno"
+                onPress={() => (enLinea ? setConfigurando(true) : avisar('Sin conexión con el servidor', 'Para elegir los productos de venta rápida hace falta conexión.'))} />
+            )}
+            <Boton titulo={`Por cobrar (${pedidos.length})`} chico variante={pedidos.length ? 'primario' : 'contorno'}
+              onPress={() => (enLinea ? (cargarPedidos(), setVerPedidos(true)) : avisar('Sin conexión con el servidor', 'Los pedidos por cobrar se ven cuando vuelva la conexión.'))} />
+          </>
+        } />
+      {configurando && <VentaRapidaConfig visible productos={catalogo.productos} categorias={catalogo.categorias} actual={catalogo.venta_rapida}
+        onCerrar={() => setConfigurando(false)} onGuardado={() => { setCategoria(null); cargarCatalogo(); }} />}
 
       {!ancho && (
         <View style={e.pestanas}>

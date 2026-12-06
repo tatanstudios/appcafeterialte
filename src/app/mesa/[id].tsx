@@ -30,7 +30,9 @@ export default function TerminalMesa() {
   const { cajaId, puede } = useSesion();
   const verExistencias = puede('pos.ver_existencias');
   const { width } = useWindowDimensions();
-  const ancho = width >= 900;
+  // Tablet (también en vertical): menú a la izquierda y cuentas a la derecha; en teléfono, pestañas
+  const ancho = width >= 600;
+  const tresColumnas = width >= 1000;
 
   const [terminal, setTerminal] = useState<{ nombre: string; capacidad: number } | null>(null);
   const [orden, setOrden] = useState<Orden | null>(null);
@@ -518,15 +520,15 @@ export default function TerminalMesa() {
       {!catalogo ? <Cargando /> : (
         <FlatList
           data={productos}
-          key={ancho ? 'a' : 'b'}
-          numColumns={ancho ? 3 : 2}
+          key={tresColumnas ? 'a' : 'b'}
+          numColumns={tresColumnas ? 3 : 2}
           keyExtractor={(p) => String(p.id)}
           columnWrapperStyle={{ gap: 10 }}
           contentContainerStyle={{ gap: 10, paddingBottom: 24 }}
           ListEmptyComponent={<Text style={e.suave}>Sin productos</Text>}
           renderItem={({ item: p }) => (
             <Pressable onPress={() => tocarProducto(p)} onLongPress={() => tocarProducto(p, true)}
-              style={({ pressed }) => [e.producto, { maxWidth: ancho ? '32%' : '49%', borderTopColor: p.color ?? C.libre, opacity: agotado(p) ? 0.45 : pressed ? 0.7 : 1 }]}>
+              style={({ pressed }) => [e.producto, { maxWidth: tresColumnas ? '32%' : '49%', borderTopColor: p.color ?? C.libre, opacity: agotado(p) ? 0.45 : pressed ? 0.7 : 1 }]}>
               <Text style={e.productoNombre} numberOfLines={2}>{p.nombre}</Text>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                 <Text style={e.productoPrecio}>{dinero(p.precio)}{p.grupos.length > 0 ? ' +' : ''}</Text>
@@ -546,90 +548,87 @@ export default function TerminalMesa() {
     </View>
   );
 
+  // Una línea de la cuenta: tocarla la marca para moverla a otra cuenta (separar cuentas)
+  const lineaItem = (i: (typeof itemsVisibles)[number]) => {
+    const est = ESTADOS_ITEM[i.estado];
+    const elegido = seleccion.includes(i.id);
+    return (
+      <Pressable key={i.id} onPress={() => alternar(i)} style={[e.linea, elegido && e.lineaElegida, i.pagado && { opacity: 0.5 }]}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={e.lineaNombre}>{cantidad(i.cantidad)} × {i.nombre}</Text>
+          {i.modificadores.length > 0 && <Text style={e.suave}>{i.modificadores.map((m) => `+ ${textoModificador(m)}`).join(' · ')}</Text>}
+          {(i.texto_ajustes ?? []).length > 0 && <Text style={e.ajuste}>{i.texto_ajustes.map((t) => `! ${t}`).join(' · ')}</Text>}
+          {i.notas ? <Text style={e.nota}>“{i.notas}”</Text> : null}
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Etiqueta texto={i.pagado ? 'Pagado' : est.texto} fondo={i.pagado ? '#DCFCE7' : est.fondo} color={i.pagado ? '#166534' : est.color} />
+            {i.area && <Text style={e.suave}>{i.area}</Text>}
+            {/* Quién lo agregó (queda en el reporte «Quién agregó cada producto») */}
+            <Text style={e.suave}>{i.hora}{i.usuario ? ` · ${i.usuario}` : ''}</Text>
+          </View>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 6 }}>
+          <Text style={e.lineaMonto}>{dinero(i.subtotal)}</Text>
+          {/* Lo ya cobrado no se cambia: ni cantidad, ni extras, ni ingredientes */}
+          {i.estado === 'pendiente' && !i.pagado ? (
+            <>
+              <View style={e.pasos}>
+                <Pressable style={e.paso} onPress={() => cambiarCantidad(i, -1)} disabled={ocupado}><Text style={e.pasoTexto}>−</Text></Pressable>
+                <Pressable style={e.paso} onPress={() => cambiarCantidad(i, 1)} disabled={ocupado}><Text style={e.pasoTexto}>+</Text></Pressable>
+              </View>
+              {(productoDe(i.producto_id)?.grupos.length ?? 0) > 0 && (
+                <Pressable onPress={() => setEditandoExtras(i)} hitSlop={8}><Text style={e.enlace}>Cambiar extras</Text></Pressable>
+              )}
+              {recetaDe(i.producto_id).length > 0 && (
+                <Pressable onPress={() => setAjustando(i)} hitSlop={8}><Text style={e.enlace}>Ingredientes</Text></Pressable>
+              )}
+            </>
+          ) : !i.pagado && i.estado !== 'cancelado' ? (
+            <Pressable onPress={() => pedirCancelar(i)} hitSlop={8}><Text style={e.quitar}>Cancelar</Text></Pressable>
+          ) : null}
+        </View>
+      </Pressable>
+    );
+  };
+
   const panelCuenta = (
     <View style={e.panelCuenta}>
-      {/* Todas las cuentas con su total: azules las abiertas, verdes las pagadas (se pueden mirar) */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={e.cuentas}>
-        <Pressable onPress={nuevaCuenta} style={[e.cuenta, e.cuentaNueva]} disabled={ocupado}>
-          <Text style={e.cuentaMas}>+</Text>
-          <Text style={e.cuentaNuevaTexto}>Cuenta</Text>
-        </Pressable>
+      {/* Las cuentas una debajo de otra: la elegida se abre con sus productos (azul abierta, verde pagada) */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={e.cuentas}>
         {[...abiertas, ...pagadas].map((t) => {
           const pagada = t.estado === 'pagado';
           const activa = pagada ? verPagada === t.id : !pagadaVista && ticketId === t.id;
+          const lineas = t.items.filter((i) => i.estado !== 'cancelado');
           return (
-            <Pressable key={t.id} style={[e.cuenta, activa && e.cuentaActiva]}
-              onLongPress={() => !pagada && setRenombrando({ id: t.id, nombre: t.nombre })} delayLongPress={400}
-              onPress={() => {
-                setSeleccion([]);
-                if (pagada) setVerPagada(t.id);
-                else { setVerPagada(null); setTicketId(t.id); }
-              }}>
-              <View style={[e.cuentaCabecera, { backgroundColor: pagada ? C.exito : C.libre }]}>
-                <Text style={e.cuentaNombre} numberOfLines={1}>{t.nombre}</Text>
-              </View>
-              <View style={e.cuentaCuerpo}>
-                <Text style={e.cuentaMonto}>{dinero(pagada ? t.total : t.por_cobrar)}</Text>
-                <Text style={e.cuentaEstado}>{pagada ? '(Pagado)' : `${t.items.filter((i) => i.estado !== 'cancelado').length} producto(s)`}</Text>
-              </View>
-            </Pressable>
+            <View key={t.id} style={[e.cuenta, activa && e.cuentaActiva]}>
+              <Pressable style={[e.cuentaCabecera, { borderLeftColor: pagada ? C.exito : C.libre }]}
+                onLongPress={() => !pagada && setRenombrando({ id: t.id, nombre: t.nombre })} delayLongPress={400}
+                onPress={() => {
+                  setSeleccion([]);
+                  if (pagada) setVerPagada(activa ? null : t.id);
+                  else { setVerPagada(null); setTicketId(t.id); }
+                }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={e.cuentaNombre} numberOfLines={1}>{t.nombre}</Text>
+                  <Text style={e.cuentaEstado}>{pagada ? 'Pagada' : `${lineas.length} producto(s)`}</Text>
+                </View>
+                <Text style={[e.cuentaMonto, pagada && { color: C.exito }]}>{dinero(pagada ? t.total : t.por_cobrar)}</Text>
+                <Text style={e.cuentaFlecha}>{activa ? '▾' : '▸'}</Text>
+              </Pressable>
+              {activa && (
+                <View style={e.cuentaItems}>
+                  {pagada && <Text style={e.avisoPagadaTexto}>Ya está pagada · solo para ver.</Text>}
+                  {lineas.length === 0
+                    ? <Text style={[e.suave, { padding: 12, textAlign: 'center' }]}>Toca un producto del menú para agregarlo a esta cuenta. Deja presionada la cuenta para cambiarle el nombre.</Text>
+                    : lineas.map(lineaItem)}
+                </View>
+              )}
+            </View>
           );
         })}
-      </ScrollView>
-      {pagadaVista && (
-        <Pressable onPress={() => setVerPagada(null)} style={e.avisoPagada}>
-          <Text style={e.avisoPagadaTexto}>{pagadaVista.nombre} ya está pagada · solo para ver. Toca aquí para volver a la cuenta abierta.</Text>
+        <Pressable onPress={nuevaCuenta} style={e.cuentaNueva} disabled={ocupado}>
+          <Text style={e.cuentaNuevaTexto}>+ Nueva cuenta</Text>
         </Pressable>
-      )}
-
-      <FlatList
-        data={itemsVisibles}
-        keyExtractor={(i) => String(i.id)}
-        style={{ flex: 1 }}
-        contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
-        ListEmptyComponent={<Text style={[e.suave, { padding: 16, textAlign: 'center' }]}>Toca un producto para agregarlo a esta cuenta. Deja presionada la cuenta para cambiarle el nombre.</Text>}
-        renderItem={({ item: i }) => {
-          const est = ESTADOS_ITEM[i.estado];
-          // Tocar marca el producto para moverlo a otra cuenta (separar cuentas)
-          const elegido = seleccion.includes(i.id);
-          return (
-            <Pressable onPress={() => alternar(i)} style={[e.linea, elegido && e.lineaElegida, i.pagado && { opacity: 0.5 }]}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={e.lineaNombre}>{cantidad(i.cantidad)} × {i.nombre}</Text>
-                {i.modificadores.length > 0 && <Text style={e.suave}>{i.modificadores.map((m) => `+ ${textoModificador(m)}`).join(' · ')}</Text>}
-                {(i.texto_ajustes ?? []).length > 0 && <Text style={e.ajuste}>{i.texto_ajustes.map((t) => `! ${t}`).join(' · ')}</Text>}
-                {i.notas ? <Text style={e.nota}>“{i.notas}”</Text> : null}
-                <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Etiqueta texto={i.pagado ? 'Pagado' : est.texto} fondo={i.pagado ? '#DCFCE7' : est.fondo} color={i.pagado ? '#166534' : est.color} />
-                  {i.area && <Text style={e.suave}>{i.area}</Text>}
-                  {/* Quién lo agregó (queda en el reporte «Quién agregó cada producto») */}
-                  <Text style={e.suave}>{i.hora}{i.usuario ? ` · ${i.usuario}` : ''}</Text>
-                </View>
-              </View>
-              <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                <Text style={e.lineaMonto}>{dinero(i.subtotal)}</Text>
-                {/* Lo ya cobrado no se cambia: ni cantidad, ni extras, ni ingredientes */}
-                {i.estado === 'pendiente' && !i.pagado ? (
-                  <>
-                    <View style={e.pasos}>
-                      <Pressable style={e.paso} onPress={() => cambiarCantidad(i, -1)} disabled={ocupado}><Text style={e.pasoTexto}>−</Text></Pressable>
-                      <Pressable style={e.paso} onPress={() => cambiarCantidad(i, 1)} disabled={ocupado}><Text style={e.pasoTexto}>+</Text></Pressable>
-                    </View>
-                    {(productoDe(i.producto_id)?.grupos.length ?? 0) > 0 && (
-                      <Pressable onPress={() => setEditandoExtras(i)} hitSlop={8}><Text style={e.enlace}>Cambiar extras</Text></Pressable>
-                    )}
-                    {recetaDe(i.producto_id).length > 0 && (
-                      <Pressable onPress={() => setAjustando(i)} hitSlop={8}><Text style={e.enlace}>Ingredientes</Text></Pressable>
-                    )}
-                  </>
-                ) : !i.pagado && i.estado !== 'cancelado' ? (
-                  <Pressable onPress={() => pedirCancelar(i)} hitSlop={8}><Text style={e.quitar}>Cancelar</Text></Pressable>
-                ) : null}
-              </View>
-            </Pressable>
-          );
-        }}
-      />
+      </ScrollView>
 
       <View style={e.totales}>
         <Text style={e.suave}>{ticket?.nombre} · por cobrar</Text>
@@ -857,19 +856,18 @@ const e = StyleSheet.create({
   productoNombre: { fontSize: 15, fontWeight: '700', color: C.texto },
   productoPrecio: { fontSize: 16, fontWeight: '800', color: C.primario },
   panelCuenta: { flex: 1, backgroundColor: '#fff', borderRadius: radio, borderWidth: 1, borderColor: C.borde, padding: 10, gap: 8 },
-  cuentas: { gap: 8, paddingBottom: 2 },
-  cuenta: { width: 116, borderRadius: radio, borderWidth: 2, borderColor: 'transparent', backgroundColor: '#fff', overflow: 'hidden' },
-  cuentaActiva: { borderColor: C.texto },
-  cuentaCabecera: { paddingHorizontal: 8, paddingVertical: 6, alignItems: 'center' },
-  cuentaCuerpo: { paddingHorizontal: 8, paddingVertical: 6, alignItems: 'center', backgroundColor: '#F9FAFB' },
-  cuentaNombre: { fontWeight: '700', color: '#fff' },
-  cuentaMonto: { fontSize: 16, fontWeight: '800', color: C.texto },
+  cuentas: { gap: 8, paddingBottom: 4 },
+  cuenta: { borderRadius: radio, borderWidth: 1, borderColor: C.borde, backgroundColor: '#fff', overflow: 'hidden' },
+  cuentaActiva: { borderColor: C.texto, borderWidth: 2 },
+  cuentaCabecera: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, minHeight: 56, borderLeftWidth: 6, backgroundColor: '#F9FAFB' },
+  cuentaNombre: { fontSize: 16, fontWeight: '700', color: C.texto },
+  cuentaMonto: { fontSize: 17, fontWeight: '800', color: C.texto },
   cuentaEstado: { fontSize: 12, color: C.suave },
-  cuentaNueva: { alignItems: 'center', justifyContent: 'center', borderColor: C.borde, borderStyle: 'dashed', width: 90 },
-  cuentaMas: { fontSize: 26, fontWeight: '700', color: C.libre },
-  cuentaNuevaTexto: { fontWeight: '700', color: C.libre },
-  avisoPagada: { padding: 10, borderRadius: radio, backgroundColor: '#DCFCE7' },
-  avisoPagadaTexto: { color: '#166534', fontWeight: '600' },
+  cuentaFlecha: { fontSize: 18, color: C.suave, width: 18, textAlign: 'center' },
+  cuentaItems: { padding: 8, gap: 8 },
+  cuentaNueva: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radio, borderWidth: 1, borderStyle: 'dashed', borderColor: C.libre },
+  cuentaNuevaTexto: { fontSize: 15, fontWeight: '700', color: C.libre },
+  avisoPagadaTexto: { color: '#166534', fontWeight: '600', paddingHorizontal: 4 },
   linea: { flexDirection: 'row', gap: 10, padding: 10, borderRadius: radio, borderWidth: 1, borderColor: C.borde },
   lineaNombre: { fontSize: 15, fontWeight: '600', color: C.texto },
   lineaMonto: { fontSize: 15, fontWeight: '700', color: C.texto },

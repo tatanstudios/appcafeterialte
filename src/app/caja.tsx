@@ -126,7 +126,7 @@ export default function CajaPantalla() {
                     keyboardType="decimal-pad" placeholder="0.00" />
                   {fondoDistinto && (
                     <>
-                      <Text style={e.aviso}>Es distinto a lo que quedó ({dinero(quedo!)}). Explica por qué.</Text>
+                      <Text style={e.aviso}>Es distinto a lo que quedó ({dinero(quedo!)}). Explica por qué{puede('caja.cambiar_fondo') ? '' : '; al abrir se pedirá el código de seguridad del administrador'}.</Text>
                       <Campo etiqueta="Observaciones" value={obs} onChangeText={setObs} placeholder="El dueño retiró $… / se contó otra vez…" maxLength={500} />
                     </>
                   )}
