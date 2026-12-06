@@ -9,7 +9,7 @@ import { ApiError } from '@/lib/api';
 import { avisar } from '@/lib/aviso';
 import { useConexion } from '@/lib/conexion';
 import { useSesion } from '@/lib/sesion';
-import { cambiarMiCodigoSeguridad, cambiarMiPin } from '@/lib/servicios';
+import { actualizarMiPerfil, cambiarMiCodigoSeguridad, cambiarMiPin } from '@/lib/servicios';
 
 const mensaje = (e: unknown, porDefecto: string) => (e instanceof Error && e.message ? e.message : porDefecto);
 
@@ -248,3 +248,64 @@ const e = StyleSheet.create({
   nota: { fontSize: 12, color: C.suave, textAlign: 'center' },
   salir: { color: C.suave, fontWeight: '600', textAlign: 'center', paddingTop: 4 },
 });
+
+/**
+ * Mi perfil: cada quien (mesero o administrador) cambia su correo y su contraseña. La contraseña
+ * vacía se queda igual. Para guardar confirma con su PIN de entrar (o su contraseña si no tiene PIN).
+ */
+export function VentanaMiPerfil({ visible, onCerrar }: { visible: boolean; onCerrar: () => void }) {
+  const { usuario, refrescarUsuario } = useSesion();
+  const [email, setEmail] = useState(usuario?.email ?? '');
+  const [password, setPassword] = useState('');
+  const [repetida, setRepetida] = useState('');
+  const [pin, setPin] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const conPin = !!usuario?.tiene_pin;
+
+  // Cada vez que se abre arranca con el correo actual y lo demás vacío
+  const [abierta, setAbierta] = useState(visible);
+  if (visible !== abierta) {
+    setAbierta(visible);
+    if (visible) { setEmail(usuario?.email ?? ''); setPassword(''); setRepetida(''); setPin(''); }
+  }
+
+  const cambiaClave = password.length > 0;
+  const error = !email.trim() ? 'Escribe tu correo'
+    : cambiaClave && password.length < 8 ? 'La contraseña nueva debe tener al menos 8 caracteres'
+      : cambiaClave && repetida !== password ? 'La confirmación no coincide'
+        : null;
+  const nada = email.trim() === (usuario?.email ?? '') && !cambiaClave;
+
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      const r = await actualizarMiPerfil({ email: email.trim(), pin, ...(cambiaClave ? { password, password_confirmation: repetida } : {}) });
+      await refrescarUsuario();
+      avisar('Listo', r.message);
+      onCerrar();
+    } catch (e) {
+      avisar('No se guardó', mensaje(e, 'No se pudo guardar el perfil'));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Ventana visible={visible} onCerrar={onCerrar} ancho={460} titulo="Mi perfil"
+      subtitulo={`${usuario?.nombre ?? ''} · cambia tu correo o tu contraseña. Lo que no toques se queda igual.`}
+      pie={
+        <>
+          <Boton estilo={{ flex: 1 }} titulo="Cancelar" variante="contorno" onPress={onCerrar} />
+          <Boton estilo={{ flex: 1 }} titulo="Guardar" onPress={guardar} cargando={guardando}
+            deshabilitado={!!error || nada || pin.length < (conPin ? 4 : 1)} />
+        </>
+      }>
+      <Campo etiqueta="Correo" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={100} />
+      <CampoSecreto etiqueta="Contraseña nueva (déjala vacía para no cambiarla)" value={password} onChangeText={setPassword} maxLength={100} />
+      {cambiaClave && <CampoSecreto etiqueta="Repite la contraseña nueva" value={repetida} onChangeText={setRepetida} maxLength={100} />}
+      {error && (email.trim() === '' || repetida.length > 0 || (cambiaClave && password.length < 8)) ? <Text style={e.error}>{error}</Text> : null}
+      <CampoSecreto etiqueta={conPin ? 'Tu PIN para confirmar' : 'Tu contraseña actual para confirmar (aún no tienes PIN)'}
+        value={pin} onChangeText={(v) => setPin(conPin ? v.replace(/\D/g, '').slice(0, 6) : v)} keyboardType={conPin ? 'number-pad' : 'default'} />
+    </Ventana>
+  );
+}

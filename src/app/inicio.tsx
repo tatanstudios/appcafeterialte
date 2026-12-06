@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BotonBloquear, VentanaMiCodigoSeguridad, VentanaMiPin } from '@/components/bloqueo';
+import { BotonBloquear, VentanaMiCodigoSeguridad, VentanaMiPerfil, VentanaMiPin } from '@/components/bloqueo';
 import { Boton, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { getTurnoActual } from '@/lib/servicios';
@@ -42,6 +42,7 @@ export default function Inicio() {
   const [turno, setTurno] = useState<{ caja: string; de: string | null; mio: boolean; ajeno: boolean } | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const [miPin, setMiPin] = useState(false);
+  const [perfil, setPerfil] = useState(false);
   const [miCodigo, setMiCodigo] = useState(false);
 
   useFocusEffect(useCallback(() => {
@@ -91,6 +92,7 @@ export default function Inicio() {
             {/* El mesero tiene su caja asignada: no la elige (abre su turno con «Abrir turno» del aviso) */}
             {!cajaFija && <Boton titulo="Caja" variante="contorno" chico onPress={() => router.push('/caja')} />}
             <Boton titulo={usuario?.tiene_pin ? 'Mi PIN' : 'Crear PIN'} variante="contorno" chico onPress={() => setMiPin(true)} />
+            <Boton titulo="Perfil" variante="contorno" chico onPress={() => setPerfil(true)} />
             {/* Quien autoriza (el admin) tiene además su código de seguridad, distinto del PIN */}
             {puede('pos.anular') && usuario?.tiene_codigo_seguridad && (
               <Boton titulo="Código" variante="contorno" chico onPress={() => setMiCodigo(true)} />
@@ -182,6 +184,7 @@ export default function Inicio() {
         )}
       </Ventana>
       <VentanaMiPin visible={miPin} onCerrar={() => setMiPin(false)} />
+      <VentanaMiPerfil visible={perfil} onCerrar={() => setPerfil(false)} />
       <VentanaMiCodigoSeguridad visible={miCodigo} onCerrar={() => setMiCodigo(false)} />
     </SafeAreaView>
   );

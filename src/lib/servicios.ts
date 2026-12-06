@@ -22,6 +22,9 @@ export const cambiarUsuarioConPin = (pin: string) =>
   api.post<{ success: number; cambio: boolean; usuario_id: number; token?: string }>('/me/cambiar-usuario', { pin });
 export const cambiarMiPin = (datos: { password_actual: string; pin: string; pin_confirmation: string }) =>
   api.put<{ success: number; message: string; pin_actualizado_at: string }>('/me/pin', datos);
+// Mi perfil: correo y contraseña (vacía = no se cambia); se confirma con mi PIN (o mi contraseña si no tengo PIN)
+export const actualizarMiPerfil = (datos: { email: string; password?: string; password_confirmation?: string; pin: string }) =>
+  api.put<{ success: number; message: string; email: string }>('/me/perfil', datos);
 // Código de seguridad para autorizar (anular gastos, ventas...): distinto del PIN de entrar
 export const cambiarMiCodigoSeguridad = (datos: { password_actual: string; codigo: string; codigo_confirmation: string }) =>
   api.put<{ success: number; message: string; codigo_seguridad_actualizado_at: string }>('/me/codigo-seguridad', datos);

@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Interruptor, Opciones, OpcionesBuscables } from '@/components/formulario';
+import { Interruptor, Opciones, SelectBuscable } from '@/components/formulario';
 import { Boton, Campo, Etiqueta, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { mensajeError } from '@/lib/api';
@@ -218,11 +218,13 @@ export function FormConjunto({ producto, conjunto, datos, onCerrar, onListo }: {
                         <Text style={[e.texto, { flex: 1 }]}>Descuenta: <Text style={{ fontWeight: '700' }}>{ins.nombre}</Text></Text>
                         <Pressable onPress={() => cambiarOpcion(n, k, { producto_id: null, cantidad: '', unidad_medida_id: null })} hitSlop={8}><Text style={{ color: C.peligro, fontWeight: '600' }}>No descontar</Text></Pressable>
                       </View>
-                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {/* Cantidad y unidad en un renglón; la unidad es el mismo select con buscador del producto */}
+                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
                         <View style={{ width: 120 }}><Campo value={o.cantidad} onChangeText={(t) => cambiarOpcion(n, k, { cantidad: t.replace(/[^0-9.]/g, '') })} keyboardType="decimal-pad" placeholder="Cantidad" /></View>
-                        <View style={{ flexBasis: '100%' }}>
-                          <OpcionesBuscables opciones={unidadesInsumo.map((u) => ({ valor: u.id, texto: u.abreviatura ?? u.nombre, detalle: u.abreviatura ? u.nombre : undefined }))}
-                            valor={o.unidad_medida_id} onCambiar={(id) => cambiarOpcion(n, k, { unidad_medida_id: id })} placeholder="Buscar unidad" />
+                        <View style={{ flex: 1 }}>
+                          <SelectBuscable opciones={unidadesInsumo.map((u) => ({ valor: u.id, texto: u.abreviatura ? `${u.nombre} (${u.abreviatura})` : u.nombre }))}
+                            valor={o.unidad_medida_id} onCambiar={(id) => cambiarOpcion(n, k, { unidad_medida_id: id })}
+                            placeholder="Elegir unidad" buscarTexto="Buscar unidad (gramo, onza, ml...)" />
                         </View>
                       </View>
                     </>
