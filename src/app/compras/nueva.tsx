@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Encabezado } from '@/components/encabezado';
@@ -140,7 +140,10 @@ export default function NuevaCompra() {
   return (
     <SafeAreaView style={e.pantalla} edges={['top', 'left', 'right', 'bottom']}>
       <Encabezado titulo="Nueva compra" subtitulo="Lo comprado entra al inventario con su costo" />
-      <ScrollView contentContainerStyle={e.contenido} keyboardShouldPersistTaps="handled">
+      {/* Con muchos productos el teclado tapaba los campos de abajo: la pantalla se achica
+          al abrir el teclado y abajo queda espacio para subir hasta el último campo */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView contentContainerStyle={e.contenido} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">
         <View style={e.bloque}>
           <Text style={e.etiqueta}>Proveedor {condicion === 'contado' ? <Text style={e.suave}>(opcional)</Text> : null}</Text>
           <View style={e.fila}>
@@ -244,6 +247,7 @@ export default function NuevaCompra() {
           <Boton titulo="Registrar compra" variante="exito" cargando={guardando} onPress={guardar} />
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <Ventana visible={!!buscando} titulo={buscando === 'proveedor' ? 'Elegir proveedor' : 'Agregar producto'} onCerrar={() => setBuscando(null)} ancho={560}>
         <TextInput style={e.buscar} value={busqueda} onChangeText={setBusqueda} placeholder="Buscar" placeholderTextColor={C.tenue} autoFocus />
@@ -280,7 +284,8 @@ export default function NuevaCompra() {
 
 const e = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: C.fondo },
-  contenido: { padding: 16, gap: 14, maxWidth: 820, width: '100%', alignSelf: 'center' },
+  // paddingBottom: espacio para subir el último campo por encima del teclado
+  contenido: { padding: 16, paddingBottom: 320, gap: 14, maxWidth: 820, width: '100%', alignSelf: 'center' },
   bloque: { backgroundColor: '#fff', borderRadius: radio, borderWidth: 1, borderColor: C.borde, padding: 14, gap: 10 },
   etiqueta: { fontSize: 15, fontWeight: '700', color: C.texto },
   suave: { fontSize: 13, color: C.suave },
