@@ -166,7 +166,7 @@ export const getCompras = (filtros: { desde?: string; hasta?: string; page?: num
 export const registrarCompra = (datos: {
   uuid: string; proveedor_id: number | null; fecha: string; tipo_documento: string; numero_documento?: string;
   condicion: 'contado' | 'credito'; fecha_vencimiento?: string; observaciones?: string;
-  items: { producto_id: number; unidad_medida_id: number | null; cantidad: number; costo_unitario: number }[];
+  items: { producto_id: number; unidad_medida_id: number | null; cantidad: number; costo_unitario?: number; costo_total?: number }[]; // costo_total: lo que costó todo, sin multiplicar
   pago?: { origen: 'caja' | 'externo'; caja_id?: number; metodo_pago_id?: number };
 }) => api.post<{ message: string; compra: CompraLista }>('/compras', datos, 20000);
 

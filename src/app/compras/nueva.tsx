@@ -24,6 +24,7 @@ const masDias = (f: string, dias: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// costo = lo que costó TODO lo que llegó de ese producto (10 Coca-Colas por $10): no se multiplica
 interface Linea { clave: string; producto: op.ProductoCompra; unidadId: number | null; cantidad: string; costo: string }
 
 const DOCUMENTOS = [['factura', 'Factura'], ['ccf', 'Crédito fiscal'], ['ticket', 'Ticket'], ['otro', 'Otro']] as const;
@@ -73,22 +74,18 @@ export default function NuevaCompra() {
   const unidades = catalogo?.unidades ?? [];
   const factor = (id: number | null) => unidades.find((u) => u.id === id)?.factor_base ?? 1;
 
-  // Costo sugerido en la unidad elegida, a partir del costo promedio del producto
-  // Sin costo anterior queda vacío, para escribirlo directo (sin borrar un «0.00»)
-  const costoSugerido = (p: op.ProductoCompra, unidadId: number | null) => {
-    const c = p.costo_unitario * factor(unidadId) / factor(p.unidad_medida_id);
-    return c > 0 ? c.toFixed(2) : '';
-  };
+  // Lo que costaba antes cada unidad elegida (costo promedio del producto), solo como referencia
+  const costoAnterior = (p: op.ProductoCompra, unidadId: number | null) => p.costo_unitario * factor(unidadId) / factor(p.unidad_medida_id);
 
   const agregar = (p: op.ProductoCompra) => {
-    setLineas((ls) => [...ls, { clave: nuevoUuid(), producto: p, unidadId: p.unidad_medida_id, cantidad: '', costo: costoSugerido(p, p.unidad_medida_id) }]);
+    setLineas((ls) => [...ls, { clave: nuevoUuid(), producto: p, unidadId: p.unidad_medida_id, cantidad: '', costo: '' }]);
     setBuscando(null);
     setBusqueda('');
   };
 
   const cambiar = (clave: string, cambios: Partial<Linea>) => setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, ...cambios } : l)));
 
-  const total = Math.round(lineas.reduce((t, l) => t + Math.round(Number(l.cantidad || 0) * Number(l.costo || 0) * 100) / 100, 0) * 100) / 100;
+  const total = Math.round(lineas.reduce((t, l) => t + Math.round(Number(l.costo || 0) * 100) / 100, 0) * 100) / 100;
   // Total impreso en la factura del proveedor: si no cuadra con lo digitado, algo está mal
   const factura = totalFactura.trim() === '' ? null : Number(totalFactura.replace(',', '.'));
   const diferencia = factura === null || !Number.isFinite(factura) ? 0 : Math.round((total - factura) * 100) / 100;
@@ -115,7 +112,7 @@ export default function NuevaCompra() {
     if (!proveedorId && condicion === 'credito') return avisar('Elige el proveedor', 'Para comprar al crédito hace falta saber a quién se le debe.');
     if (lineas.length === 0) return avisar('Agrega al menos un producto');
     if (lineas.some((l) => !(Number(l.cantidad) > 0))) return avisar('Falta la cantidad', 'Escribe cuánto llegó de cada producto.');
-    if (lineas.some((l) => l.costo.trim() === '')) return avisar('Falta el costo', 'Escribe cuánto costó cada producto.');
+    if (lineas.some((l) => l.costo.trim() === '')) return avisar('Falta el costo', 'Escribe cuánto costó en total lo que llegó de cada producto.');
     if (diferencia !== 0) return avisar('El total no cuadra con la factura', `Lo digitado suma ${dinero(total)} y la factura dice ${dinero(factura ?? 0)}. Revisa cantidades y costos.`);
     if (condicion === 'credito' && !diasValidos) return avisar('Escribe en cuántos días vence la compra');
     if (condicion === 'contado' && pagoOrigen === 'caja' && !cajaId) return avisar('Elige la caja de esta tablet');
@@ -125,7 +122,7 @@ export default function NuevaCompra() {
         uuid: uuid.current, proveedor_id: proveedorId, fecha: completa ? fechaCompra : hoy(), tipo_documento: completa ? documento : 'ccf',
         numero_documento: numero.trim() || undefined, condicion,
         fecha_vencimiento: condicion === 'credito' ? masDias(fechaCompra, diasNum) : undefined,
-        items: lineas.map((l) => ({ producto_id: l.producto.id, unidad_medida_id: l.unidadId, cantidad: Number(l.cantidad), costo_unitario: Number(l.costo || 0) })),
+        items: lineas.map((l) => ({ producto_id: l.producto.id, unidad_medida_id: l.unidadId, cantidad: Number(l.cantidad), costo_total: Number(l.costo || 0) })),
         pago: condicion === 'contado' ? { origen: pagoOrigen, caja_id: pagoOrigen === 'caja' ? cajaId ?? undefined : undefined } : undefined,
       });
       avisar(res.message || 'Compra registrada');
@@ -169,11 +166,12 @@ export default function NuevaCompra() {
           {lineas.map((l) => {
             const tipo = l.producto.unidad_tipo;
             const opcionesUnidad = unidades.filter((u) => !tipo || u.tipo === tipo);
-            // El costo es por la unidad elegida (por fardo): se muestra a cuánto sale cada unidad del inventario
+            // El costo es el total de lo que llegó: se muestra a cuánto sale cada unidad (sin multiplicar)
             const elegida = unidades.find((u) => u.id === l.unidadId);
             const base = unidades.find((u) => u.id === l.producto.unidad_medida_id);
             const cant = Number(l.cantidad || 0);
-            const sub = cant * Number(l.costo || 0);
+            const sub = Number(l.costo || 0);
+            const antes = costoAnterior(l.producto, l.unidadId);
             const enBase = elegida && base ? cant * elegida.factor_base / base.factor_base : cant;
             const abrevBase = base?.abreviatura ?? l.producto.unidad ?? '';
             const convierte = !!elegida && !!base && elegida.id !== base.id;
@@ -185,19 +183,23 @@ export default function NuevaCompra() {
                 </View>
                 {/* En qué viene: select con buscador («fardo», «quintal») */}
                 <SelectBuscable opciones={opcionesUnidad.map((u) => ({ valor: u.id, texto: u.nombre }))} valor={l.unidadId}
-                  onCambiar={(id) => cambiar(l.clave, { unidadId: id, costo: costoSugerido(l.producto, id) })}
+                  onCambiar={(id) => cambiar(l.clave, { unidadId: id })}
                   placeholder="¿En qué unidad llegó?" buscarTexto="Buscar unidad (fardo, quintal, galón...)" />
                 <View style={e.fila}>
                   <View style={{ flex: 1 }}><Campo etiqueta="Cantidad" value={l.cantidad} onChangeText={(v) => cambiar(l.clave, { cantidad: v })} keyboardType="decimal-pad" placeholder="¿Cuánto llegó?" style={!(Number(l.cantidad) > 0) ? { borderColor: C.peligro } : undefined} /></View>
-                  <View style={{ flex: 1 }}><Campo etiqueta={`Costo por ${elegida?.nombre ?? 'unidad'} ($)`} value={l.costo} onChangeText={(v) => cambiar(l.clave, { costo: v })} keyboardType="decimal-pad"
-                    placeholder="¿Cuánto costó?" selectTextOnFocus style={l.costo.trim() === '' ? { borderColor: C.peligro } : undefined} /></View>
-                  <Text style={e.subtotal}>{dinero(sub)}</Text>
+                  <View style={{ flex: 1 }}><Campo etiqueta="Costo total ($)" value={l.costo} onChangeText={(v) => cambiar(l.clave, { costo: v })} keyboardType="decimal-pad"
+                    placeholder="¿Cuánto costó todo?" selectTextOnFocus style={l.costo.trim() === '' ? { borderColor: C.peligro } : undefined} /></View>
                 </View>
+                <Text style={e.suave}>
+                  {cant > 0 && sub > 0
+                    ? `${formatoCantidad(cant)} ${elegida?.nombre ?? ''} por ${dinero(sub)} · sale a ${dinero(sub / cant)} c/${elegida?.nombre ?? 'u'}`
+                    : 'Escribe cuánto llegó y cuánto costó todo eso (no se multiplica)'}
+                  {antes > 0 ? ` · antes ${dinero(antes)} c/${elegida?.nombre ?? 'u'}` : ''}
+                </Text>
                 {convierte && (
                   <Text style={e.suave}>
                     {cant > 0 ? `= ${formatoCantidad(enBase)} ${abrevBase}` : `1 ${elegida?.nombre} = ${formatoCantidad(elegida!.factor_base / base!.factor_base)} ${abrevBase}`}
                     {sub > 0 && enBase > 0 ? ` · ${dinero(sub / enBase)} c/${abrevBase}` : ''}
-                    {' · el costo va por '}{elegida?.nombre}
                   </Text>
                 )}
               </View>
@@ -292,7 +294,6 @@ const e = StyleSheet.create({
   unidad: { minHeight: 40, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: '#D1D5DB', justifyContent: 'center' },
   linea: { borderWidth: 1, borderColor: C.borde, borderRadius: radio, padding: 10, gap: 8 },
   lineaNombre: { fontSize: 16, fontWeight: '700', color: C.texto },
-  subtotal: { minWidth: 80, textAlign: 'right', fontSize: 16, fontWeight: '700', color: C.texto, alignSelf: 'flex-end', paddingBottom: 14 },
   credito: { gap: 6 },
   quitar: { color: C.peligro, fontWeight: '600' },
   total: { fontSize: 22, fontWeight: '800', color: C.texto },
