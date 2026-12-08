@@ -547,8 +547,9 @@ export interface TurnoLista {
   usuario_apertura: string | null; usuario_cierre: string | null; fondo_inicial: number; total_ventas: number;
   total_ingresos: number; total_egresos: number; efectivo_esperado: number | null; efectivo_contado: number | null; diferencia: number | null;
 }
-export const getHistorialTurnos = (filtros: { desde?: string; hasta?: string; caja_id?: number; page?: number; per_page?: number }) =>
-  api.get<{ turnos: TurnoLista[]; totales: { turnos: number; ventas: number; faltantes: number; sobrantes: number }; pagina?: number; total_paginas?: number }>(`/caja/turnos${consulta(filtros)}`);
+export const getHistorialTurnos = (filtros: { desde?: string; hasta?: string; caja_id?: number; usuario_id?: number; estado?: 'abierto' | 'cerrado'; page?: number; per_page?: number }) =>
+  api.get<{ turnos: TurnoLista[]; totales: { turnos: number; ventas: number; faltantes: number; sobrantes: number };
+    usuarios: { id: number; nombre: string }[]; total?: number; pagina?: number; total_paginas?: number }>(`/caja/turnos${consulta(filtros)}`);
 
 // ── Monitor de cajas (administrador): todas las cajas en vivo ──
 export interface MonitorMetodo { metodo_pago_id: number | null; nombre: string; afecta_efectivo: boolean; entradas: number; salidas: number; neto: number }

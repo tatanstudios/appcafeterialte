@@ -177,7 +177,7 @@ export default function Turno() {
       <Encabezado titulo="Caja y turno" subtitulo={datos.caja.nombre}
         derecha={
           <>
-            {puede('caja.historial') && <Boton titulo="Historial de cierres" variante="contorno" chico onPress={() => router.push('/cierres' as Href)} />}
+            {puede('caja.historial') && <Boton titulo="Historial de turnos" variante="contorno" chico onPress={() => router.push('/cierres' as Href)} />}
             {/* Quien tiene caja asignada (mesero) no la cambia: solo quien puede elegir caja */}
             {!cajaFija && <Boton titulo="Cambiar caja" variante="contorno" chico onPress={() => router.push('/caja')} />}
           </>

@@ -140,7 +140,12 @@ export default function Monitor() {
   return (
     <SafeAreaView style={e.pantalla} edges={['top', 'left', 'right', 'bottom']}>
       <Encabezado titulo="Monitor de cajas" subtitulo={`Actualizado ${hora(datos.generado)} · se refresca cada ${CADA_SEGUNDOS} s`}
-        derecha={<Boton titulo="Actualizar" variante="contorno" chico onPress={cargar} />} />
+        derecha={
+          <>
+            <Boton titulo="Historial de turnos" variante="contorno" chico onPress={() => router.push('/cierres' as Href)} />
+            <Boton titulo="Actualizar" variante="contorno" chico onPress={cargar} />
+          </>
+        } />
       <ScrollView contentContainerStyle={e.contenido}
         refreshControl={<RefreshControl refreshing={refrescando} onRefresh={async () => { setRefrescando(true); await cargar(); setRefrescando(false); }} />}>
         <View style={e.tarjetas}>
@@ -179,17 +184,21 @@ export default function Monitor() {
         </View>
 
         <View style={e.bloque}>
-          <Text style={e.subtitulo}>Últimos cierres</Text>
+          <View style={e.fila}>
+            <Text style={[e.subtitulo, { flex: 1 }]}>Últimos cierres</Text>
+            <Boton titulo="Ver historial por fecha" variante="contorno" chico onPress={() => router.push('/cierres' as Href)} />
+          </View>
           {datos.cierres_recientes.length === 0 && <Text style={e.suave}>Todavía no hay cierres</Text>}
           {datos.cierres_recientes.map((t) => (
-            <View key={t.id} style={[e.fila, e.separador]}>
+            <Pressable key={t.id} onPress={() => router.push(`/turno-detalle?id=${t.id}` as Href)}
+              style={({ pressed }) => [e.fila, e.separador, pressed && { opacity: 0.7 }]}>
               <View style={{ flex: 1 }}>
                 <Text style={e.texto}>{t.caja} · turno #{t.id}</Text>
                 <Text style={e.suave}>Cerró {t.usuario_cierre} · {fecha(t.cerrado_at)} · ventas {dinero(t.total_ventas)}</Text>
                 <Text style={e.suave}>Esperado {dinero(t.efectivo_esperado)} · contado {dinero(t.efectivo_contado)}</Text>
               </View>
               <Diferencia valor={t.diferencia} />
-            </View>
+            </Pressable>
           ))}
         </View>
       </ScrollView>
