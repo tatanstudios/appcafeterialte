@@ -195,11 +195,15 @@ export default function Turno() {
             <Text style={e.suave}>Abierto por {turno.usuario_apertura} · {fecha(turno.abierto_at)}</Text>
             {ajeno && (
               <View style={e.ajeno}>
-                <Text style={e.ajenoTitulo}>Este turno es de {turno.usuario_apertura} y quedó abierto</Text>
+                <Text style={e.ajenoTitulo}>
+                  {puede('caja.historial') ? `Este turno es de ${turno.usuario_apertura}` : `Este turno es de ${turno.usuario_apertura} y quedó abierto`}
+                </Text>
                 <Text style={e.ajenoTexto}>
-                  {cuentaAlCerrar
-                    ? 'Cuenta el efectivo de la caja y ciérralo; el cierre queda a tu nombre con la diferencia que salga.'
-                    : 'Ciérralo: el cierre queda a tu nombre con el efectivo esperado.'}
+                  {puede('caja.historial')
+                    ? 'Tú no vendes en él. Si necesitas cerrarlo (por ejemplo, se fue sin cerrar), cuenta el efectivo y ciérralo: el cierre queda a tu nombre.'
+                    : cuentaAlCerrar
+                      ? 'Cuenta el efectivo de la caja y ciérralo; el cierre queda a tu nombre con la diferencia que salga.'
+                      : 'Ciérralo: el cierre queda a tu nombre con el efectivo esperado.'}
                   Después abre tu turno. Mientras tanto no se puede vender ni registrar ingresos o egresos en él.
                 </Text>
               </View>

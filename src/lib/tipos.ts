@@ -180,7 +180,7 @@ export interface Caja {
   id: number;
   nombre: string;
   activo: boolean;
-  turno_abierto: { id: number; abierto_at: string; usuario: string | null } | null;
+  turno_abierto: { id: number; abierto_at: string; usuario: string | null; usuario_id?: number } | null;
 }
 
 export interface Venta {

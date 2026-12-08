@@ -66,6 +66,9 @@ export default function Inicio() {
 
   const sinTurno = turno !== null && turno.de === null;
   const turnoAjeno = !!turno?.ajeno;
+  // Quien supervisa las cajas (el admin) no entra al turno de otro: es normal que el mesero esté
+  // trabajando, así que no se le pide cerrarlo; se le lleva al monitor de cajas
+  const supervisa = puede('caja.historial');
 
   const visibles = MODULOS.filter((m) => m.permisos.some(puede));
   const columnas = width >= 1000 ? 3 : 2;
@@ -130,13 +133,32 @@ export default function Inicio() {
           <View style={e.aviso}>
             <View style={{ flex: 1 }}>
               <Text style={e.avisoTitulo}>Abre tu turno para empezar</Text>
-              <Text style={e.avisoTexto}>Todo lo que se venda, cobre o registre queda a nombre de quien abre el turno.</Text>
+              <Text style={e.avisoTexto}>
+                {cajaFija ? '' : 'Elige en qué caja (de las que están libres). '}Todo lo que se venda, cobre o registre queda a nombre de quien abre el turno.
+              </Text>
             </View>
             {puede('caja.abrir') && <Boton titulo="Abrir turno" variante="exito" onPress={() => router.push('/caja')} />}
           </View>
         )}
 
-        {turnoAjeno && (
+        {turnoAjeno && supervisa && (
+          <View style={[e.aviso, e.avisoInfo]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[e.avisoTitulo, { color: '#1E40AF' }]}>{turno?.caja} está en el turno de {turno?.de}</Text>
+              <Text style={[e.avisoTexto, { color: '#1E3A8A' }]}>
+                Ese turno es de {turno?.de}: tú no vendes en él. Míralo en el Monitor de cajas (ventas, pagos, ingresos y egresos).
+                Para vender tú, abre tu turno en una caja libre o cierra ese turno.
+              </Text>
+            </View>
+            <View style={{ gap: 8 }}>
+              <Boton titulo="Monitor de cajas" onPress={() => router.push('/monitor' as Href)} />
+              {puede('caja.abrir') && <Boton titulo="Elegir caja" variante="contorno" chico onPress={() => router.push('/caja')} />}
+              {puede('caja.cerrar') && <Boton titulo="Cerrar ese turno" variante="contorno" chico onPress={() => router.push('/turno')} />}
+            </View>
+          </View>
+        )}
+
+        {turnoAjeno && !supervisa && (
           <View style={[e.aviso, e.avisoAjeno]}>
             <View style={{ flex: 1 }}>
               <Text style={[e.avisoTitulo, { color: '#991B1B' }]}>La caja tiene abierto el turno de {turno?.de}</Text>
@@ -203,6 +225,7 @@ const e = StyleSheet.create({
   moduloTitulo: { fontSize: 21, fontWeight: '800' },
   aviso: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: radio, backgroundColor: C.marcaClaro, borderWidth: 1, borderColor: '#FCD34D' },
   avisoAjeno: { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5' },
+  avisoInfo: { backgroundColor: '#EFF6FF', borderColor: '#93C5FD', flexWrap: 'wrap' },
   avisoTitulo: { fontSize: 17, fontWeight: '800', color: C.marca },
   avisoTexto: { fontSize: 14, color: '#78350F' },
   pie: { fontSize: 13, color: C.tenue, textAlign: 'center' },

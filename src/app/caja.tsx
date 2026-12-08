@@ -86,22 +86,40 @@ export default function CajaPantalla() {
           </View>
         )}
 
+        {/* Quien elige caja (el admin): abre su turno en una caja libre; en una ocupada solo puede cerrar ese turno */}
+        {!cajaFija && <Text style={e.subtitulo}>¿En qué caja vas a trabajar?</Text>}
         <View style={e.cajas}>
-          {cajas.filter((c) => !cajaFija || c.id === cajaId).map((c) => (
-            <Pressable key={c.id} onPress={() => elegir(c.id)}
-              style={[e.caja, cajaId === c.id && { borderColor: C.primario, backgroundColor: '#EFF6FF' }]}>
-              <Text style={e.cajaNombre}>{c.nombre}</Text>
-              <Text style={e.suave}>{c.turno_abierto ? `Turno abierto por ${c.turno_abierto.usuario}` : 'Sin turno abierto'}</Text>
-            </Pressable>
-          ))}
+          {cajas.filter((c) => !cajaFija || c.id === cajaId).map((c) => {
+            const t = c.turno_abierto;
+            const mio = !!t && t.usuario_id === usuario?.id;
+            const estado = !t ? 'Libre · puedes abrir tu turno' : mio ? 'Tu turno está abierto aquí' : `En turno de ${t.usuario} · solo puedes cerrarlo`;
+            return (
+              <Pressable key={c.id} onPress={() => elegir(c.id)}
+                style={[e.caja, !cajaFija && t && !mio && e.cajaOcupada, cajaId === c.id && { borderColor: C.primario, backgroundColor: '#EFF6FF' }]}>
+                <Text style={e.cajaNombre}>{c.nombre}</Text>
+                <Text style={[e.suave, !t && { color: C.exito, fontWeight: '600' }, mio && { color: C.primario, fontWeight: '600' }]}>{estado}</Text>
+              </Pressable>
+            );
+          })}
           {cajas.length === 0 && !cajaFija && <Text style={e.suave}>No hay cajas activas. Créalas en Ajustes › Negocio, cajas y pagos (o en la web).</Text>}
         </View>
 
         {cajaId && !sinCaja && turno && (
           turno.turno ? (
-            <View style={e.bloque}>
-              <Text style={e.ok}>Turno abierto por {turno.turno.usuario_apertura} · {fecha(turno.turno.abierto_at)}</Text>
-            </View>
+            turno.turno_ajeno ? (
+              // Turno de otra persona: no se trabaja en él; se elige otra caja o se cierra
+              <View style={e.bloque}>
+                <Text style={e.subtitulo}>{turno.caja.nombre} está en el turno de {turno.turno.usuario_apertura}</Text>
+                <Text style={e.suave}>Abierto {fecha(turno.turno.abierto_at)}. Ese turno no es tuyo: elige una caja libre para abrir el tuyo o, si ya terminó, ciérralo.</Text>
+                {puede('caja.cerrar') && (
+                  <Boton titulo={`Cerrar el turno de ${turno.turno.usuario_apertura ?? ''}`} variante="peligro" onPress={() => router.push('/turno')} />
+                )}
+              </View>
+            ) : (
+              <View style={e.bloque}>
+                <Text style={e.ok}>Turno abierto por {turno.turno.usuario_apertura} · {fecha(turno.turno.abierto_at)}</Text>
+              </View>
+            )
           ) : (
             <View style={e.bloque}>
               <Text style={e.subtitulo}>No hay turno abierto</Text>
@@ -154,5 +172,6 @@ const e = StyleSheet.create({
   cajas: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   caja: { flexGrow: 1, minWidth: 200, padding: 16, borderRadius: radio, borderWidth: 2, borderColor: C.borde, backgroundColor: '#fff', gap: 4 },
   cajaNombre: { fontSize: 18, fontWeight: '700', color: C.texto },
+  cajaOcupada: { backgroundColor: '#F9FAFB' },
   bloque: { backgroundColor: '#fff', borderRadius: radio, padding: 16, gap: 12, borderWidth: 1, borderColor: C.borde },
 });
