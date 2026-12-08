@@ -48,13 +48,23 @@ export default function Turno() {
   const [obs, setObs] = useState('');
 
   const cargar = useCallback(async () => {
-    if (!cajaId) return;
+    // Sin caja o sin turno abierto no hay nada que mostrar aquí: se va directo a «Caja», donde se
+    // elige la caja y se abre el turno (antes salía una pantalla intermedia con «Abrir turno»)
+    if (!cajaId) {
+      if (!cajaFija) router.replace('/caja');
+      return;
+    }
     try {
-      setDatos(await op.getTurnoCaja(cajaId));
+      const d = await op.getTurnoCaja(cajaId);
+      if (!d.turno && puede('caja.abrir')) {
+        router.replace('/caja');
+        return;
+      }
+      setDatos(d);
     } catch (err) {
       avisar('No se pudo cargar el turno', mensajeError(err));
     }
-  }, [cajaId]);
+  }, [cajaId, cajaFija, puede]);
 
   useFocusEffect(useCallback(() => { cargar(); }, [cargar]));
 
