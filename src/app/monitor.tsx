@@ -1,15 +1,17 @@
-import { useFocusEffect } from 'expo-router';
+import { Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Encabezado } from '@/components/encabezado';
-import { Boton, Cargando, Etiqueta } from '@/components/ui';
+import { VentanaMovimiento } from '@/components/movimientoCaja';
+import { Boton, Cargando, Etiqueta, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { mensajeError } from '@/lib/api';
 import { avisar } from '@/lib/aviso';
 import { dinero, fecha, hora } from '@/lib/formato';
 import * as op from '@/lib/operaciones';
+import { useSesion } from '@/lib/sesion';
 
 const CADA_SEGUNDOS = 30;
 
@@ -35,10 +37,12 @@ function Metodos({ metodos }: { metodos: op.MonitorMetodo[] }) {
   );
 }
 
-function TarjetaCaja({ caja }: { caja: op.MonitorCaja }) {
+function TarjetaCaja({ caja, onOpciones }: { caja: op.MonitorCaja; onOpciones: () => void }) {
   const t = caja.turno;
+  // Mantener presionada (o tocar) la caja abre sus opciones: ingreso, egreso y todo lo del turno
   return (
-    <View style={[e.bloque, t && { borderColor: '#86EFAC' }]}>
+    <Pressable onLongPress={onOpciones} onPress={onOpciones} delayLongPress={350}
+      style={({ pressed }) => [e.bloque, t && { borderColor: '#86EFAC' }, pressed && { opacity: 0.85 }]}>
       <View style={e.fila}>
         <View style={{ flex: 1 }}>
           <Text style={e.subtitulo}>{caja.nombre}</Text>
@@ -93,7 +97,8 @@ function TarjetaCaja({ caja }: { caja: op.MonitorCaja }) {
           <Diferencia valor={caja.ultimo_cierre.diferencia} />
         </View>
       )}
-    </View>
+      <Text style={e.pista}>Mantén presionada para ingreso, egreso y ver todo el turno</Text>
+    </Pressable>
   );
 }
 
@@ -103,6 +108,10 @@ export default function Monitor() {
   const [datos, setDatos] = useState<op.MonitorCajas | null>(null);
   const [refrescando, setRefrescando] = useState(false);
   const avisado = useRef(false);
+  const { puede } = useSesion();
+  const [opciones, setOpciones] = useState<op.MonitorCaja | null>(null);
+  const [movimiento, setMovimiento] = useState<{ caja: op.MonitorCaja; tipo: 'ingreso' | 'egreso' } | null>(null);
+  const pideMovimientos = puede('caja.movimientos') || puede('caja.pedir_movimientos');
 
   const cargar = useCallback(async () => {
     try {
@@ -164,7 +173,7 @@ export default function Monitor() {
         <View style={[e.columnas, width >= 900 && { flexDirection: 'row', flexWrap: 'wrap' }]}>
           {datos.cajas.map((c) => (
             <View key={c.id} style={width >= 900 ? { width: (Math.min(width, 1100) - 32 - 14) / 2 } : undefined}>
-              <TarjetaCaja caja={c} />
+              <TarjetaCaja caja={c} onOpciones={() => setOpciones(c)} />
             </View>
           ))}
         </View>
@@ -184,6 +193,43 @@ export default function Monitor() {
           ))}
         </View>
       </ScrollView>
+
+      <Ventana visible={!!opciones} titulo={opciones?.nombre ?? ''} onCerrar={() => setOpciones(null)} ancho={420}
+        subtitulo={opciones?.turno ? `Turno de ${opciones.turno.usuario_apertura} · ${fecha(opciones.turno.abierto_at)}`
+          : opciones?.ultimo_cierre ? `Cerrada · último turno #${opciones.ultimo_cierre.id}` : 'Sin turnos'}>
+        {opciones && (() => {
+          const turnoId = opciones.turno?.id ?? opciones.ultimo_cierre?.id ?? null;
+          const ver = (pestana: 'resumen' | 'ventas' | 'movimientos' | 'registros') => {
+            setOpciones(null);
+            router.push(`/turno-detalle?id=${turnoId}&pestana=${pestana}` as Href);
+          };
+          return (
+            <View style={{ gap: 10 }}>
+              {opciones.turno && pideMovimientos && (
+                <View style={e.opcionesFila}>
+                  <Boton estilo={{ flex: 1 }} titulo="+ Ingreso" variante="exito"
+                    onPress={() => { setMovimiento({ caja: opciones, tipo: 'ingreso' }); setOpciones(null); }} />
+                  <Boton estilo={{ flex: 1 }} titulo="− Egreso" variante="peligro"
+                    onPress={() => { setMovimiento({ caja: opciones, tipo: 'egreso' }); setOpciones(null); }} />
+                </View>
+              )}
+              {!opciones.turno && <Text style={e.suave}>La caja está cerrada: para registrar ingresos o egresos primero hay que abrir un turno.</Text>}
+              {turnoId ? (
+                <>
+                  <Boton titulo={opciones.turno ? 'Ver todo el turno' : 'Ver el último turno'} variante="contorno" onPress={() => ver('resumen')} />
+                  <Boton titulo="Ventas (qué vendió)" variante="contorno" onPress={() => ver('ventas')} />
+                  <Boton titulo="Movimientos de caja (pagos, ingresos, egresos)" variante="contorno" onPress={() => ver('movimientos')} />
+                  <Boton titulo="Compras, gastos y más" variante="contorno" onPress={() => ver('registros')} />
+                </>
+              ) : null}
+            </View>
+          );
+        })()}
+      </Ventana>
+
+      <VentanaMovimiento turnoId={movimiento?.caja.turno?.id ?? null} tipo={movimiento?.tipo ?? null}
+        subtitulo={movimiento ? `${movimiento.caja.nombre} · turno de ${movimiento.caja.turno?.usuario_apertura ?? ''}` : undefined}
+        onCerrar={() => setMovimiento(null)} onListo={() => { setMovimiento(null); cargar(); }} />
     </SafeAreaView>
   );
 }
@@ -206,4 +252,6 @@ const e = StyleSheet.create({
   gaveta: { backgroundColor: C.fondo, borderRadius: radio, padding: 12, gap: 2 },
   cifras: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   cifra: { minWidth: 110, flexGrow: 1 },
+  pista: { fontSize: 12, color: C.tenue, textAlign: 'center', marginTop: 4 },
+  opcionesFila: { flexDirection: 'row', gap: 10 },
 });

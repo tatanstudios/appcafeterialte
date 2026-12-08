@@ -2,7 +2,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { borrarJson, guardarJson, leerJson } from './almacenLocal';
-import { ApiError, configurarApi, normalizarServidor } from './api';
+import { ApiError, configurarApi, mientrasCambiaToken, normalizarServidor } from './api';
 import { cambiarUsuarioConPin, cerrarSesion, desbloquearPantalla, getMe, iniciarSesion, iniciarSesionConPin } from './servicios';
 import { borrar, guardar, leer } from './storage';
 import { Usuario } from './tipos';
@@ -187,11 +187,14 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     if (conContrasena) {
       await desbloquearPantalla(codigo);
     } else {
-      const r = await cambiarUsuarioConPin(codigo);
-      if (r.token) {
-        configurarApi({ token: r.token });
-        await guardar(K.token, r.token);
-      }
+      // El token nuevo se fija dentro del cambio: las peticiones que reciban 401 del token viejo
+      // mientras tanto esperan y se repiten con él (antes cerraban la sesión recién abierta)
+      const r = await mientrasCambiaToken(async () => {
+        const res = await cambiarUsuarioConPin(codigo);
+        if (res.token) configurarApi({ token: res.token });
+        return res;
+      });
+      if (r.token) await guardar(K.token, r.token);
       // También si el cambio se hizo pero no se alcanzó a leer el usuario (reintento con el mismo PIN)
       if (r.usuario_id !== usuario?.id) {
         const yo = await getMe();

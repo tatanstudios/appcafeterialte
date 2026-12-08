@@ -59,6 +59,8 @@ export default function Turno() {
   useFocusEffect(useCallback(() => { cargar(); }, [cargar]));
 
   const contado = Number(contadoTexto || 0);
+  // Sin «caja.contar_cierre» (el mesero) no escribe lo contado: el turno se cierra con lo esperado
+  const cuentaAlCerrar = puede('caja.contar_cierre');
   const columnas = width >= 900 ? 4 : 2;
   const anchoTarjeta = (Math.min(width, 1100) - 32 - 10 * (columnas - 1)) / columnas;
 
@@ -144,7 +146,7 @@ export default function Turno() {
     if (!turno) return;
     setOcupado(true);
     try {
-      const res = await op.cerrarTurno(turno.id, { efectivo_contado: contado, observaciones: obs.trim() || undefined });
+      const res = await op.cerrarTurno(turno.id, { efectivo_contado: cuentaAlCerrar ? contado : undefined, observaciones: obs.trim() || undefined });
       setCerrando(false);
       setContadoTexto('');
       setObs('');
@@ -195,7 +197,9 @@ export default function Turno() {
               <View style={e.ajeno}>
                 <Text style={e.ajenoTitulo}>Este turno es de {turno.usuario_apertura} y quedó abierto</Text>
                 <Text style={e.ajenoTexto}>
-                  Cuenta el efectivo de la caja y ciérralo; el cierre queda a tu nombre con la diferencia que salga.
+                  {cuentaAlCerrar
+                    ? 'Cuenta el efectivo de la caja y ciérralo; el cierre queda a tu nombre con la diferencia que salga.'
+                    : 'Ciérralo: el cierre queda a tu nombre con el efectivo esperado.'}
                   Después abre tu turno. Mientras tanto no se puede vender ni registrar ingresos o egresos en él.
                 </Text>
               </View>
@@ -280,12 +284,26 @@ export default function Turno() {
         <Campo etiqueta="Motivo" value={motivo} onChangeText={setMotivo} />
       </Ventana>
 
-      <Ventana visible={cerrando} titulo="Cerrar turno" subtitulo="Cuenta la gaveta y escribe el total (incluye el fondo inicial). El dinero se queda en la caja: es el fondo del siguiente turno." onCerrar={() => setCerrando(false)} ancho={520}
-        pie={<Boton estilo={{ flex: 1 }} titulo={contadoTexto === '' ? 'Escribe el efectivo contado' : `Cerrar con ${dinero(contado)}`}
-          cargando={ocupado} deshabilitado={contadoTexto === ''} onPress={cerrar} />}>
-        <Campo etiqueta="Efectivo contado ($)" value={contadoTexto} onChangeText={(v) => setContadoTexto(v.replace(',', '.').replace(/[^0-9.]/g, ''))}
-          keyboardType="decimal-pad" placeholder="0.00" />
-        {!datos.cierre_ciego && r?.efectivo_esperado != null && (
+      <Ventana visible={cerrando} titulo="Cerrar turno" onCerrar={() => setCerrando(false)} ancho={520}
+        subtitulo={cuentaAlCerrar
+          ? 'Cuenta la gaveta y escribe el total (incluye el fondo inicial). El dinero se queda en la caja: es el fondo del siguiente turno.'
+          : 'El turno se cierra con el efectivo esperado (incluye el fondo inicial). El dinero se queda en la caja: es el fondo del siguiente turno.'}
+        pie={cuentaAlCerrar
+          ? <Boton estilo={{ flex: 1 }} titulo={contadoTexto === '' ? 'Escribe el efectivo contado' : `Cerrar con ${dinero(contado)}`}
+              cargando={ocupado} deshabilitado={contadoTexto === ''} onPress={cerrar} />
+          : <Boton estilo={{ flex: 1 }} titulo={r?.efectivo_esperado == null ? 'Cerrar turno' : `Cerrar con ${dinero(r.efectivo_esperado)}`}
+              cargando={ocupado} onPress={cerrar} />}>
+        {!cuentaAlCerrar && (
+          <View style={e.esperado}>
+            <Text style={e.suave}>Efectivo esperado en la gaveta</Text>
+            <Text style={e.esperadoValor}>{r?.efectivo_esperado == null ? '—' : dinero(r.efectivo_esperado)}</Text>
+          </View>
+        )}
+        {cuentaAlCerrar && (
+          <Campo etiqueta="Efectivo contado ($)" value={contadoTexto} onChangeText={(v) => setContadoTexto(v.replace(',', '.').replace(/[^0-9.]/g, ''))}
+            keyboardType="decimal-pad" placeholder="0.00" />
+        )}
+        {cuentaAlCerrar && !datos.cierre_ciego && r?.efectivo_esperado != null && (
           <View style={e.linea}>
             <Text style={e.texto}>Esperado {dinero(r.efectivo_esperado)}</Text>
             <Text style={[e.texto, { color: Math.abs(contado - r.efectivo_esperado) < 0.005 ? C.exito : C.peligro }]}>
@@ -320,5 +338,7 @@ const e = StyleSheet.create({
   linea: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   movimiento: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: '#F3F4F6' },
   monto: { fontSize: 16, fontWeight: '700' },
+  esperado: { alignItems: 'center', gap: 4, padding: 14, borderRadius: radio, backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0' },
+  esperadoValor: { fontSize: 28, fontWeight: '800', color: C.exito },
   anular: { color: C.peligro, fontWeight: '600' },
 });

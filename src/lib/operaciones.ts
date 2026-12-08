@@ -124,13 +124,25 @@ export const getTurnoCaja = (cajaId: number) =>
   api.get<{ caja: { id: number; nombre: string } } & Partial<TurnoDetalle> & { turno: TurnoDetalle['turno'] | null; turno_ajeno?: boolean }>(`/caja/turno-actual?caja_id=${cajaId}`);
 
 
+// Detalle completo de cualquier turno (monitor de cajas / historial): además del resumen y los
+// movimientos trae los arqueos y lo registrado fuera de caja (compras, gastos, producción, mermas…)
+export interface ArqueoTurno {
+  id: number; tipo: string; fecha: string; total_contado: number; efectivo_esperado: number | null; diferencia: number | null;
+  observaciones: string | null; usuario: string | null;
+}
+export interface RegistroTurno {
+  tipo: string; id: number; numero: string | null; descripcion: string; monto: number | null; usuario: string | null; fecha: string; anulado: boolean;
+}
+export const getTurnoDetalle = (turnoId: number) =>
+  api.get<TurnoDetalle & { arqueos: ArqueoTurno[]; registros: RegistroTurno[] }>(`/caja/turnos/${turnoId}`);
+
 export const registrarMovimiento = (turnoId: number, datos: { uuid: string; tipo: 'ingreso' | 'egreso'; monto: number; concepto: string }) =>
   api.post<{ message: string }>(`/caja/turnos/${turnoId}/movimientos`, datos);
 
 export const anularMovimiento = (id: number, motivo: string) =>
   api.post<{ message: string }>(`/caja/movimientos/${id}/anular`, { motivo });
 
-export const cerrarTurno = (turnoId: number, datos: { efectivo_contado: number; observaciones?: string }) =>
+export const cerrarTurno = (turnoId: number, datos: { efectivo_contado?: number; observaciones?: string }) =>
   api.post<TurnoDetalle & { message: string }>(`/caja/turnos/${turnoId}/cerrar`, datos);
 
 export const imprimirCierre = (turnoId: number, cajaId: number) =>

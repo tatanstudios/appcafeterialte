@@ -11,6 +11,19 @@ export const configurarApi = (opciones: { servidor?: string; token?: string | nu
   if (opciones.alSesionVencida) alSesionVencida = opciones.alSesionVencida;
 };
 
+// Cambio de usuario con PIN en curso: el servidor borra el token viejo antes de que llegue el nuevo,
+// así que un 401 en ese momento espera a que termine en vez de cerrar la sesión
+let cambioDeToken: Promise<unknown> | null = null;
+export async function mientrasCambiaToken<T>(fn: () => Promise<T>): Promise<T> {
+  const promesa = fn();
+  cambioDeToken = promesa;
+  try {
+    return await promesa;
+  } finally {
+    if (cambioDeToken === promesa) cambioDeToken = null;
+  }
+}
+
 // "192.168.1.4:8080" → "http://192.168.1.4:8080/api"
 export const normalizarServidor = (valor: string): string => {
   let url = valor.trim().replace(/\/+$/, '');
@@ -52,6 +65,9 @@ export async function peticion<T>(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DE
 
   const control = new AbortController();
   const temporizador = setTimeout(() => control.abort(), tiempo);
+  // Token con el que salió esta petición: si mientras tanto cambió (cambio de usuario con PIN),
+  // un 401 es del token viejo y no significa que la sesión nueva venció
+  const tokenUsado = token;
 
   let respuesta: Response;
   try {
@@ -60,7 +76,7 @@ export async function peticion<T>(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DE
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(tokenUsado ? { Authorization: `Bearer ${tokenUsado}` } : {}),
       },
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
       signal: control.signal,
@@ -81,6 +97,14 @@ export async function peticion<T>(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DE
         const base = cuerpo && typeof cuerpo === 'object' ? cuerpo : {};
         return peticion<T>(metodo, ruta, { ...base, autorizacion: codigo }, tiempo);
       }
+    }
+    // (la petición del cambio no se espera a sí misma)
+    if (respuesta.status === 401 && cambioDeToken && ruta !== '/me/cambiar-usuario') {
+      await cambioDeToken.catch(() => null);
+    }
+    // El 401 lo da la autenticación antes de hacer nada, así que repetir con el token nuevo es seguro
+    if (respuesta.status === 401 && token && token !== tokenUsado) {
+      return peticion<T>(metodo, ruta, cuerpo, tiempo);
     }
     if (respuesta.status === 401 && token) alSesionVencida?.();
     const mensaje = respuesta.status === 401 && token
