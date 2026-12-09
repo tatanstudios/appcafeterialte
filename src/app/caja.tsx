@@ -132,8 +132,10 @@ export default function CajaPantalla() {
                   {quedo !== null && (
                     <Text style={e.quedo}>En la caja quedaron {dinero(quedo)} del turno anterior: ese es el fondo con el que abre este turno.</Text>
                   )}
+                  {/* Sin «caja.cambiar_fondo» (el mesero) no se cambia: abre con lo que quedó, o $0 la primera vez */}
                   <Campo etiqueta="Fondo inicial ($)" value={fondo} onChangeText={(v) => setFondo(v.replace(',', '.').replace(/[^0-9.]/g, ''))}
-                    keyboardType="decimal-pad" placeholder="0.00" />
+                    keyboardType="decimal-pad" placeholder="0.00" editable={puede('caja.cambiar_fondo')} />
+                  {!puede('caja.cambiar_fondo') && <Text style={e.suave}>Solo el administrador puede cambiar el fondo inicial.</Text>}
                   {fondoDistinto && (
                     <>
                       <Text style={e.aviso}>Es distinto a lo que quedó ({dinero(quedo!)}). Explica por qué{puede('caja.cambiar_fondo') ? '' : '; al abrir se pedirá el código de seguridad del administrador'}.</Text>

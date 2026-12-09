@@ -134,6 +134,9 @@ export function comanda(venta: VentaEnCola, lineas: VentaEnCola['resumen']['line
   // Solo doble alto (no doble ancho): se distingue sin ocupar tanto, igual que el servidor
   doc.avanzar().negrita().grande(true, false);
   parrafo(`** ${area.toUpperCase()} **`, ancho);
+  // Venta de mostrador: igual que el servidor, la comanda dice PARA LLEVAR
+  doc.normal().avanzar().negrita().grande(true, false);
+  parrafo('** PARA LLEVAR **', ancho);
   doc.normal().alinear('izquierda').avanzar().negrita();
   parrafo('Mostrador', ancho);
   doc.normal();
