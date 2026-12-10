@@ -58,7 +58,8 @@ export default function CajaPantalla() {
     setAbriendo(true);
     try {
       await abrirTurno(cajaId, Number(fondo || 0), obs.trim() || undefined);
-      mostrarTurno(await getTurnoActual(cajaId));
+      // Turno abierto: directo al menú, sin la pantalla de «Continuar»
+      router.replace('/inicio');
     } catch (e) {
       avisar('No se pudo abrir el turno', mensajeError(e));
     } finally {
