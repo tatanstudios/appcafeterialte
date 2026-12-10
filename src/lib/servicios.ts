@@ -113,6 +113,10 @@ export const cerrarOrden = (orden: number, motivo?: string) =>
 export const trasladarOrden = (orden: number, terminalId: number) =>
   api.post<ConOrden>(`/mesas/ordenes/${orden}/trasladar`, { terminal_id: terminalId });
 
+// Pasa solo esa cuenta a otra mesa (libre u ocupada); devuelve la orden de esta mesa
+export const moverCuentaAMesa = (ticket: number, terminalId: number) =>
+  api.post<ConOrden & { message: string }>(`/mesas/tickets/${ticket}/mesa`, { terminal_id: terminalId });
+
 export const entregarComanda = (id: number) => api.post<{ comanda: Comanda }>(`/mesas/comandas/${id}/entregar`);
 
 export const reimprimirComanda = (id: number) =>

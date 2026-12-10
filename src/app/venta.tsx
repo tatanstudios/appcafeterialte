@@ -239,7 +239,9 @@ export default function VentaRapida() {
   // Aviso breve al agregar («✓ 1 × Americano agregado a la venta») para no tener que ir a la pestaña Venta
   const agregados = useAvisosAgregado();
   const avisarAgregado = (p: op.ProductoPos, n: number) => {
-    agregados.mostrar(`✓ ${cantidad(n)} × ${p.nombre} agregado ${agregandoA ? `al pedido de ${agregandoA.nombre}` : 'a la venta'}`);
+    // Por ahora sin aviso al agregar (lo pidió el negocio). Para volverlo a mostrar:
+    // agregados.mostrar(`✓ ${cantidad(n)} × ${p.nombre} agregado ${agregandoA ? `al pedido de ${agregandoA.nombre}` : 'a la venta'}`);
+    void n;
     // Agregado: el buscador queda limpio para el siguiente producto
     setBusqueda('');
   };

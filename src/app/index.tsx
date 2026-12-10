@@ -2,13 +2,12 @@ import { Redirect } from 'expo-router';
 
 import { useSesion } from '@/lib/sesion';
 
-// Lleva al primer paso que falte: servidor → inicio de sesión → caja → menú
+// Lleva al primer paso que falte: servidor → inicio de sesión → menú. La caja no es
+// obligatoria al entrar: desde el menú se va a Caja para elegirla y abrir el turno.
 export default function Inicio() {
-  const { servidor, usuario, cajaId, cajaFija } = useSesion();
+  const { servidor, usuario } = useSesion();
 
   if (!servidor) return <Redirect href="/servidor" />;
   if (!usuario) return <Redirect href="/login" />;
-  // Un mesero sin caja asignada entra al menú (ahí ve el aviso); los demás eligen la caja de la tablet
-  if (!cajaId && !cajaFija) return <Redirect href="/caja" />;
   return <Redirect href="/inicio" />;
 }

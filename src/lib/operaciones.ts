@@ -181,6 +181,9 @@ export const registrarCompra = (datos: {
   items: { producto_id: number; unidad_medida_id: number | null; cantidad: number; costo_unitario?: number; costo_total?: number }[]; // costo_total: lo que costó todo, sin multiplicar
   pago?: { origen: 'caja' | 'externo'; caja_id?: number; metodo_pago_id?: number };
 }) => api.post<{ message: string; compra: CompraLista }>('/compras', datos, 20000);
+// Ticket de la compra en la impresora de tickets de la caja
+export const imprimirCompra = (compraId: number, cajaId: number | null, opciones: { copia?: boolean } = {}) =>
+  api.post<{ impreso: boolean; message: string }>(`/impresion/compras/${compraId}`, { caja_id: cajaId ?? undefined, ...opciones });
 
 // ── Gastos ────────────────────────────────────────────────────
 export interface Gasto {
@@ -206,7 +209,9 @@ export const registrarGasto = (datos: {
   uuid: string; categoria_id: number; descripcion: string; monto: number; origen: 'caja' | 'externo';
   caja_id?: number; metodo_pago_id?: number; numero_documento?: string;
   fecha?: string; referencia?: string; proveedor_id?: number;
-}) => api.post<{ message: string }>('/gastos', datos);
+}) => api.post<{ message: string; gasto: Gasto }>('/gastos', datos);
+export const imprimirGasto = (gastoId: number, cajaId: number | null, opciones: { copia?: boolean } = {}) =>
+  api.post<{ impreso: boolean; message: string }>(`/impresion/gastos/${gastoId}`, { caja_id: cajaId ?? undefined, ...opciones });
 
 // ── Inventario ────────────────────────────────────────────────
 export interface Existencia {

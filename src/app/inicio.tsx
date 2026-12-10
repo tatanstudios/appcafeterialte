@@ -64,7 +64,8 @@ export default function Inicio() {
     return () => clearInterval(t);
   }, [refrescarUsuario]);
 
-  const sinTurno = turno !== null && turno.de === null;
+  // Sin caja elegida todavía (primera vez en la tablet) es como no tener turno: el aviso lleva a Caja
+  const sinTurno = (!cajaId && !cajaFija) || (turno !== null && turno.de === null);
   const turnoAjeno = !!turno?.ajeno;
   // Quien supervisa las cajas (el admin) no entra al turno de otro: es normal que el mesero esté
   // trabajando, así que no se le pide cerrarlo; se le lleva al monitor de cajas

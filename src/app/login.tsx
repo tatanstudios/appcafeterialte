@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Boton, Campo, Teclado } from '@/components/ui';
 import { C } from '@/constants/colores';
-import { ApiError, mensajeError } from '@/lib/api';
+import { api, ApiError, mensajeError } from '@/lib/api';
 import { SERVIDOR_FIJO, useSesion } from '@/lib/sesion';
 
 export default function Login() {
@@ -20,6 +20,9 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
+  // Recuperar contraseña: se manda el enlace al correo; la nueva se pone en la página que abre
+  const [recuperando, setRecuperando] = useState(false);
+  const [enviado, setEnviado] = useState('');
 
   const enviar = async () => {
     if (!email.trim() || !password) return setError('Escribe tu correo y contraseña');
@@ -63,6 +66,27 @@ export default function Login() {
     setPin((c) => (t === '⌫' ? c.slice(0, -1) : t && c.length < 6 ? c + t : c));
   };
 
+  const pedirEnlace = async () => {
+    const correo = email.trim();
+    if (!correo) return setError('Escribe tu correo');
+    setCargando(true);
+    setError('');
+    try {
+      await api.post('/admin/enviar/correo/password', { email: correo });
+      setEnviado(correo);
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo enviar el correo'));
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  const verRecuperar = (si: boolean) => {
+    setRecuperando(si);
+    setEnviado('');
+    setError('');
+  };
+
   const cambiarModo = () => {
     setConPin((v) => !v);
     setPin('');
@@ -73,8 +97,27 @@ export default function Login() {
     <SafeAreaView style={e.pantalla}>
       <View style={e.tarjeta}>
         <Text style={e.marca}>Panadería Eduardo</Text>
-        <Text style={e.titulo}>Iniciar sesión</Text>
-        {conPin ? (
+        <Text style={e.titulo}>{recuperando ? 'Recuperar contraseña' : 'Iniciar sesión'}</Text>
+        {recuperando ? (
+          enviado ? (
+            <>
+              <Text style={e.sub}>Te enviamos un enlace a {enviado}.</Text>
+              <Text style={e.nota}>Ábrelo (en el teléfono o en una computadora), escribe tu nueva contraseña y vuelve aquí para entrar. Si no llega, revisa la carpeta de spam.</Text>
+              <Boton titulo="Volver a iniciar sesión" onPress={() => verRecuperar(false)} />
+            </>
+          ) : (
+            <>
+              <Text style={e.sub}>Escribe tu correo y te enviaremos un enlace para crear una contraseña nueva.</Text>
+              <Campo etiqueta="Correo" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+                keyboardType="email-address" textContentType="username" onSubmitEditing={pedirEnlace} />
+              {error ? <Text style={e.error}>{error}</Text> : null}
+              <Boton titulo="Enviar enlace" onPress={pedirEnlace} cargando={cargando} />
+              <Pressable onPress={() => verRecuperar(false)} hitSlop={8}>
+                <Text style={e.enlace}>Volver a iniciar sesión</Text>
+              </Pressable>
+            </>
+          )
+        ) : conPin ? (
           <>
             <Text style={e.sub}>Escribe tu PIN</Text>
             <View style={e.puntos}>
@@ -91,6 +134,7 @@ export default function Login() {
             <Pressable onPress={cambiarModo} hitSlop={8}>
               <Text style={e.enlace}>Entrar con correo y contraseña</Text>
             </Pressable>
+            <Text style={e.nota}>¿Olvidaste tu PIN? Pide al administrador que lo restablezca, o entra con correo y contraseña.</Text>
           </>
         ) : (
         <>
@@ -100,6 +144,9 @@ export default function Login() {
           textContentType="password" onSubmitEditing={enviar} />
         {error ? <Text style={e.error}>{error}</Text> : null}
         <Boton titulo="Entrar" onPress={enviar} cargando={cargando} />
+        <Pressable onPress={() => verRecuperar(true)} hitSlop={8}>
+          <Text style={e.enlace}>¿Olvidaste tu contraseña?</Text>
+        </Pressable>
         {tabletRegistrada ? (
           <Pressable onPress={cambiarModo} hitSlop={8}>
             <Text style={e.enlace}>Entrar con PIN</Text>

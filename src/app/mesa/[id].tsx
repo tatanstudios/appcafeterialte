@@ -71,6 +71,8 @@ export default function TerminalMesa() {
   const [motivo, setMotivo] = useState('');
   const [verComandas, setVerComandas] = useState(false);
   const [trasladando, setTrasladando] = useState<TerminalMapa[] | null>(null);
+  // Con cuenta: se mueve solo esa cuenta (a una mesa libre u ocupada); sin ella, la mesa completa
+  const [cuentaAMover, setCuentaAMover] = useState<{ id: number; nombre: string } | null>(null);
   const [mas, setMas] = useState(false);
   const [renombrando, setRenombrando] = useState<{ id: number; nombre: string } | null>(null);
   // Aviso breve al agregar («✓ Americano agregado a Ticket 1») para no tener que ir a la cuenta
@@ -228,11 +230,9 @@ export default function TerminalMesa() {
         const lote = porAgregar.current.splice(0, corte === -1 ? porAgregar.current.length : corte).map((x) => x.item);
         const res = await hacer(() => srv.agregarItems(orden.id, lote, cuentaId));
         if (!res) { porAgregar.current = []; break; }
-        const cuenta = res.orden?.tickets.find((t) => t.id === cuentaId)?.nombre ?? 'la cuenta';
-        lote.forEach((i) => {
-          const nombre = catalogo?.productos.find((p) => p.id === i.producto_id)?.nombre ?? 'Producto';
-          agregados.mostrar(`✓ ${cantidad(i.cantidad)} × ${nombre} agregado a ${cuenta}`);
-        });
+        // Por ahora sin aviso al agregar (lo pidió el negocio). Para volverlo a mostrar:
+        // const cuenta = res.orden?.tickets.find((t) => t.id === cuentaId)?.nombre ?? 'la cuenta';
+        // lote.forEach((i) => agregados.mostrar(`✓ ${cantidad(i.cantidad)} × ${catalogo?.productos.find((p) => p.id === i.producto_id)?.nombre ?? 'Producto'} agregado a ${cuenta}`));
       }
     } finally {
       agregando.current = false;
@@ -421,10 +421,11 @@ export default function TerminalMesa() {
   };
 
   // ── Mesa ────────────────────────────────────────────────────
-  const elegirTraslado = async () => {
+  const elegirTraslado = async (cuenta: { id: number; nombre: string } | null = null) => {
     setMas(false);
+    setCuentaAMover(cuenta);
     try {
-      setTrasladando((await srv.getMapa()).filter((t) => t.tipo !== 'caja' && !t.orden && t.id !== terminalId));
+      setTrasladando((await srv.getMapa()).filter((t) => t.tipo !== 'caja' && (cuenta ? true : !t.orden) && t.id !== terminalId));
     } catch (e) {
       avisar('No se pudo cargar las mesas', mensajeError(e));
     }
@@ -432,6 +433,14 @@ export default function TerminalMesa() {
 
   const trasladar = async (destino: TerminalMapa) => {
     if (!orden) return;
+    if (cuentaAMover) {
+      const movida = await hacer(() => srv.moverCuentaAMesa(cuentaAMover.id, destino.id), true);
+      if (movida) {
+        setTrasladando(null);
+        setCuentaAMover(null);
+      }
+      return;
+    }
     const res = await hacer(() => srv.trasladarOrden(orden.id, destino.id));
     if (res) {
       setTrasladando(null);
@@ -764,7 +773,10 @@ export default function TerminalMesa() {
         <Boton titulo={`Precuenta de ${ticket?.nombre ?? 'la cuenta'}`} variante="contorno" onPress={() => precuenta(ticketId)} deshabilitado={!ticket} />
         {abiertas.length > 1 && <Boton titulo="Precuenta de toda la mesa" variante="contorno" onPress={() => precuenta(null)} />}
         <Boton titulo={`Comandas enviadas (${orden.comandas.length})`} variante="contorno" onPress={() => { setMas(false); setVerComandas(true); }} />
-        <Boton titulo="Cambiar de mesa" variante="contorno" onPress={elegirTraslado} />
+        {ticket && !pagadaVista && abiertas.length > 1 && (
+          <Boton titulo={`Mover ${ticket.nombre} a otra mesa`} variante="contorno" onPress={() => elegirTraslado({ id: ticket.id, nombre: ticket.nombre })} />
+        )}
+        <Boton titulo="Cambiar de mesa (completa)" variante="contorno" onPress={() => elegirTraslado()} />
         <Boton titulo="Liberar mesa" variante="peligro" onPress={pedirLiberar} deshabilitado={orden.totales.por_enviar > 0} />
         {orden.totales.por_enviar > 0 && <Text style={e.suave}>Para liberar la mesa primero envía las comandas.</Text>}
       </Ventana>
@@ -800,11 +812,14 @@ export default function TerminalMesa() {
         ))}
       </Ventana>
 
-      <Ventana visible={!!trasladando} titulo="Cambiar de mesa" subtitulo="Elige una mesa libre" onCerrar={() => setTrasladando(null)}>
+      <Ventana visible={!!trasladando} titulo={cuentaAMover ? `Mover ${cuentaAMover.nombre}` : 'Cambiar de mesa'}
+        subtitulo={cuentaAMover ? 'Solo esta cuenta. Si la mesa está ocupada, se suma a sus cuentas.' : 'Elige una mesa libre'}
+        onCerrar={() => { setTrasladando(null); setCuentaAMover(null); }}>
         <View style={e.personas}>
           {(trasladando ?? []).map((t) => (
             <Pressable key={t.id} onPress={() => trasladar(t)} style={[e.persona, { minWidth: 120 }]}>
               <Text style={e.personaTexto}>{t.nombre}</Text>
+              {t.orden ? <Text style={e.suave}>Ocupada</Text> : null}
             </Pressable>
           ))}
           {trasladando?.length === 0 && <Text style={e.suave}>No hay mesas libres.</Text>}
