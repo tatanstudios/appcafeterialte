@@ -145,10 +145,10 @@ function FormArea({ item, impresoras, onCerrar, onListo }: { item: op.AreaPrep |
 
 function FormTerminal({ item, zonas, siguiente, onCerrar, onListo }: { item: op.TerminalConfig | null; zonas: string[]; siguiente: number; onCerrar: () => void; onListo: () => void }) {
   const [nombre, setNombre] = useState(item?.nombre ?? '');
-  const [tipo, setTipo] = useState<string>(item?.tipo ?? 'mesa');
+  const [tipo] = useState<string>(item?.tipo ?? 'mesa');
   const [zona, setZona] = useState(item?.zona ?? '');
   const [orden, setOrden] = useState(String(item?.orden ?? siguiente * 10));
-  const [cajaId, setCajaId] = useState<number | null>(item?.caja_id ?? null);
+  const [cajaId] = useState<number | null>(item?.caja_id ?? null);
   const [activo, setActivo] = useState(item?.activo ?? true);
   const [cajas, setCajas] = useState<{ id: number; nombre: string }[]>([]);
   const [guardando, setGuardando] = useState(false);
@@ -174,13 +174,10 @@ function FormTerminal({ item, zonas, siguiente, onCerrar, onListo }: { item: op.
     <Ventana visible titulo={item ? `Editar ${item.nombre}` : 'Nueva mesa'} onCerrar={onCerrar} ancho={580}
       pie={<Boton estilo={{ flex: 1 }} titulo="Guardar" cargando={guardando} deshabilitado={!nombre.trim() || (tipo === 'caja' && !cajaId)} onPress={guardar} />}>
       <Campo etiqueta="Nombre" value={nombre} onChangeText={setNombre} placeholder="MESA 7" maxLength={60} autoFocus={!item} />
-      <Seccion titulo="Tipo" />
-      <Opciones opciones={TIPOS} valor={tipo} onCambiar={setTipo} />
+      {/* Aquí se crean mesas. La de venta rápida de cada caja se crea sola la primera vez que se
+          usa, con la caja asignada al usuario: no se elige caja */}
       {tipo === 'caja' && (
-        <>
-          <Seccion titulo="Caja que usa" />
-          <Opciones opciones={cajas.map((c) => ({ valor: c.id, texto: c.nombre }))} valor={cajaId} onCambiar={setCajaId} />
-        </>
+        <Text style={e.suave}>Venta rápida de mostrador{cajaId ? ` de ${cajas.find((c) => c.id === cajaId)?.nombre ?? 'su caja'}` : ''}. Se creó sola al usar la venta rápida.</Text>
       )}
       <Campo etiqueta="Zona" value={zona} onChangeText={setZona} placeholder="Salón, Terraza..." maxLength={60} />
       {zonas.length > 0 && <Opciones opciones={zonas.map((z) => ({ valor: z, texto: z }))} valor={zona} onCambiar={setZona} />}
