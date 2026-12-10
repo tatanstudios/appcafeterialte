@@ -2,7 +2,7 @@
   "expo": {
     "name": "Panadería Control",
     "slug": "appcafeteria",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "appcafeteria",
@@ -17,7 +17,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.tatanstudios.panaderiacontrol",
-      "versionCode": 9
+      "versionCode": 10
     },
     "web": {
       "output": "server",
