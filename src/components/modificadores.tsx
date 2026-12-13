@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Boton, Campo, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { dinero } from '@/lib/formato';
-import { maximoDe, minimoDe, reglaTexto } from '@/lib/modificadores';
+import { dividirPorPieza, maximoDe, minimoDe, reglaTexto, unaPiezaAlEditar } from '@/lib/modificadores';
 import { GrupoModificador, ItemNuevo, ProductoMesa } from '@/lib/tipos';
 
 type Opcion = GrupoModificador['opciones'][number];
@@ -20,6 +20,7 @@ const conOpcion = (g: GrupoModificador, actual: number[], o: Opcion, veces: numb
 // inicial: al editar una línea ya agregada, abre con lo que tenía elegido
 type Inicial = { modificadores: number[]; cantidad: number; notas?: string };
 // onIngredientes: al editar un plato con receta, botón para cambiar sus ingredientes
+// onAgregar se llama una vez por línea: varias si el producto tiene un bloque «por pieza» (2 Uva, 2 Pepsi); al editar, una
 type Props = { grupos: GrupoModificador[]; onCerrar: () => void; onAgregar: (item: ItemNuevo) => void; inicial?: Inicial | null; onIngredientes?: () => void };
 
 // Se monta de cero por producto: cada vez empieza sin extras, cantidad 1 y sin nota
@@ -30,7 +31,9 @@ export function ModificadoresModal({ producto, ...props }: Props & { producto: P
   return producto ? <Contenido key={producto.id} producto={producto} {...props} /> : null;
 }
 
-function Contenido({ producto, grupos, onCerrar, onAgregar, inicial, onIngredientes }: Props & { producto: ProductoConExtras }) {
+function Contenido({ producto, grupos: todos, onCerrar, onAgregar, inicial, onIngredientes }: Props & { producto: ProductoConExtras }) {
+  // Al editar una línea ya separada por pieza, ese bloque deja elegir una sola opción
+  const grupos = useMemo(() => (inicial ? unaPiezaAlEditar(todos) : todos), [inicial, todos]);
   // Las obligatorias empiezan marcadas (también al editar una línea que no las tenía)
   const [elegidos, setElegidos] = useState<number[]>(() => {
     const ids = inicial?.modificadores ?? [];
@@ -38,7 +41,11 @@ function Contenido({ producto, grupos, onCerrar, onAgregar, inicial, onIngredien
       .filter((o) => o.obligatorio && !ids.includes(o.id)).map((o) => o.id);
     return [...ids, ...faltan];
   });
-  const [cantidad, setCantidad] = useState(inicial?.cantidad ?? 1);
+  const [cantidadElegida, setCantidad] = useState(inicial?.cantidad ?? 1);
+  // Con bloque «por pieza» (Sodas) las piezas se cuentan con + y − de cada opción: «Cantidad» multiplicaría
+  // todo y confunde, así que no sale. Al editar una línea ya separada sí sale (es cuántas de ese sabor)
+  const porPieza = !inicial && grupos.some((g) => g.por_pieza && producto.grupos.includes(g.id));
+  const cantidad = porPieza ? 1 : cantidadElegida;
   const [notas, setNotas] = useState(inicial?.notas ?? '');
 
   // En el orden en que se acomodaron en el producto (Tipo de leche antes que Leche extra)
@@ -53,6 +60,11 @@ function Contenido({ producto, grupos, onCerrar, onAgregar, inicial, onIngredien
   const lleno = (g: GrupoModificador) => maximoDe(g) !== null && total(g) >= (maximoDe(g) ?? 0);
   const cabe = (g: GrupoModificador, lista: number[]) => maximoDe(g) === null || deGrupo(g, lista) <= (maximoDe(g) ?? 0);
   const falta = suyos.find((g) => g.opciones.length > 0 && total(g) < minimoDe(g));
+  // Lo que se agrega: una línea, o una por opción del bloque «por pieza», cada una con su precio
+  const lineas = dividirPorPieza(suyos, { producto_id: producto.id, cantidad, modificadores: elegidos, notas: notas.trim() || undefined });
+  const precioDe = (id: number) => suyos.flatMap((g) => g.opciones).find((o) => o.id === id)?.precio ?? 0;
+  const importe = lineas.reduce((s, l) => s + (producto.precio + l.modificadores.reduce((t, id) => t + precioDe(id), 0)) * l.cantidad, 0);
+  const piezas = lineas.reduce((s, l) => s + l.cantidad, 0);
 
   // Tocar marca o quita; una obligatoria no se quita. Con el grupo lleno y máximo 1, cambia por la nueva
   const tocar = (g: GrupoModificador, o: Opcion) =>
@@ -79,9 +91,9 @@ function Contenido({ producto, grupos, onCerrar, onAgregar, inicial, onIngredien
   return (
     <Ventana visible titulo={producto.nombre} subtitulo={dinero(producto.precio + extra)} onCerrar={onCerrar} ancho={620}
       pie={
-        <Boton estilo={{ flex: 1 }} titulo={falta ? (minimoDe(falta) > 1 ? `«${falta.nombre}»: ${reglaTexto(falta)}` : `Elige «${falta.nombre}»`) : `${inicial ? 'Guardar' : 'Agregar'} ${cantidad} · ${dinero((producto.precio + extra) * cantidad)}`}
+        <Boton estilo={{ flex: 1 }} titulo={falta ? (minimoDe(falta) > 1 ? `«${falta.nombre}»: ${reglaTexto(falta)}` : `Elige «${falta.nombre}»`) : `${inicial ? 'Guardar' : 'Agregar'} ${piezas} · ${dinero(importe)}`}
           deshabilitado={!!falta} variante="exito"
-          onPress={() => onAgregar({ producto_id: producto.id, cantidad, modificadores: elegidos, notas: notas.trim() || undefined })} />
+          onPress={() => lineas.forEach((l) => onAgregar(l))} />
       }>
       {/* Cada bloque como lista, una opción por renglón (como en las apps de delivery) */}
       {suyos.map((g, nb) => {
@@ -148,12 +160,14 @@ function Contenido({ producto, grupos, onCerrar, onAgregar, inicial, onIngredien
         );
       })}
 
-      <View style={e.cantidad}>
-        <Text style={e.grupo}>Cantidad</Text>
-        <Pressable style={e.pasoGrande} onPress={() => setCantidad((c) => Math.max(1, c - 1))}><Text style={e.pasoGrandeTexto}>−</Text></Pressable>
-        <Text style={e.numeroGrande}>{cantidad}</Text>
-        <Pressable style={e.pasoGrande} onPress={() => setCantidad((c) => c + 1)}><Text style={e.pasoGrandeTexto}>+</Text></Pressable>
-      </View>
+      {!porPieza && (
+        <View style={e.cantidad}>
+          <Text style={e.grupo}>Cantidad</Text>
+          <Pressable style={e.pasoGrande} onPress={() => setCantidad((c) => Math.max(1, c - 1))}><Text style={e.pasoGrandeTexto}>−</Text></Pressable>
+          <Text style={e.numeroGrande}>{cantidad}</Text>
+          <Pressable style={e.pasoGrande} onPress={() => setCantidad((c) => c + 1)}><Text style={e.pasoGrandeTexto}>+</Text></Pressable>
+        </View>
+      )}
 
       <Campo etiqueta="Nota para cocina" value={notas} onChangeText={setNotas} placeholder="Sin cebolla, bien tostado..." maxLength={200} />
       {onIngredientes && <Boton titulo="Cambiar ingredientes" variante="contorno" onPress={onIngredientes} />}

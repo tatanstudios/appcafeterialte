@@ -75,8 +75,7 @@ function Contenido({ cajaId, metodos, pedidos, onCerrar, onCambio, onAgregarA }:
     if (modo.tipo !== 'quitar') return;
     setOcupado(true);
     try {
-      const res = await srv.quitarItem(modo.item.id, motivo.trim());
-      if (res.impresion?.errores.length) avisar('No se imprimió el aviso CANCELADO', res.impresion.errores.join('\n'));
+      await srv.quitarItem(modo.item.id, motivo.trim());
       setMotivo('');
       setModo({ tipo: 'pedido', ticketId: modo.ticketId });
       onCambio();
@@ -102,7 +101,7 @@ function Contenido({ cajaId, metodos, pedidos, onCerrar, onCambio, onAgregarA }:
         pie={<Boton estilo={{ flex: 1 }} titulo="Cancelar producto" variante="peligro" cargando={ocupado}
           deshabilitado={motivo.trim().length < 3} onPress={quitar} />}>
         <Campo etiqueta="Motivo" value={motivo} onChangeText={setMotivo} placeholder="El cliente cambió de opinión..." maxLength={200} />
-        <Text style={e.suave}>Sale un aviso CANCELADO en su área. Pide el código de seguridad del administrador.</Text>
+        <Text style={e.suave}>Pide el código de seguridad del administrador.</Text>
       </Ventana>
     );
   }

@@ -1,7 +1,7 @@
 // Después de registrar una compra o un gasto: número, total y de dónde salió el dinero, como
 // al cobrar una venta. Se queda abierta hasta tocar «Cerrar» (ni tocar fuera ni el botón
 // atrás la cierran).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/components/ui';
@@ -24,13 +24,12 @@ export function DocumentoRegistrado({ documento, cajaId, onCerrar }: {
 }) {
   const [imprimiendo, setImprimiendo] = useState(false);
   const [impresa, setImpresa] = useState(false);
-  if (!documento) return null;
 
-  const imprimir = async () => {
+  const imprimir = async (doc: DocumentoRegistradoDatos, copia: boolean) => {
     setImprimiendo(true);
     try {
-      const pedir = documento.tipo === 'compra' ? op.imprimirCompra : op.imprimirGasto;
-      const r = await pedir(documento.id, cajaId, { copia: impresa });
+      const pedir = doc.tipo === 'compra' ? op.imprimirCompra : op.imprimirGasto;
+      const r = await pedir(doc.id, cajaId, { copia });
       if (!r.impreso) avisar('No se imprimió', r.message);
       else setImpresa(true);
     } catch (err) {
@@ -39,6 +38,25 @@ export function DocumentoRegistrado({ documento, cajaId, onCerrar }: {
       setImprimiendo(false);
     }
   };
+
+  // Al registrarse se imprime el ticket solo, como al cobrar una venta; el botón saca copias
+  const clave = documento ? `${documento.tipo}-${documento.id}` : null;
+  useEffect(() => {
+    if (!documento) return;
+    let vigente = true;
+    const pedir = documento.tipo === 'compra' ? op.imprimirCompra : op.imprimirGasto;
+    pedir(documento.id, cajaId, { copia: false })
+      .then((r) => {
+        if (!vigente) return;
+        if (r.impreso) setImpresa(true);
+        else avisar('No se imprimió', r.message);
+      })
+      .catch((err) => { if (vigente) avisar('No se pudo imprimir', mensajeError(err)); });
+    return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave]);
+
+  if (!documento) return null;
 
   const cerrar = () => {
     setImpresa(false);
@@ -59,7 +77,7 @@ export function DocumentoRegistrado({ documento, cajaId, onCerrar }: {
             ))}
           </View>
           <View style={e.botones}>
-            <Boton estilo={{ flex: 1 }} titulo={impresa ? 'Imprimir otra vez' : 'Imprimir ticket'} variante="contorno" cargando={imprimiendo} onPress={imprimir} />
+            <Boton estilo={{ flex: 1 }} titulo={impresa ? 'Imprimir otra vez' : 'Imprimir ticket'} variante="contorno" cargando={imprimiendo} onPress={() => imprimir(documento, impresa)} />
             <Boton estilo={{ flex: 1 }} titulo="Cerrar" onPress={cerrar} />
           </View>
         </View>

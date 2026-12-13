@@ -25,11 +25,11 @@ const AYUDA_STOCK_NEGATIVO: Ayuda = [
 const AYUDA_AVISO_CAMBIO: Ayuda = [
   { texto: 'Antes de registrar un cobro en efectivo, el sistema compara el cambio que hay que dar con el efectivo que debería haber en la gaveta (fondo + ventas en efectivo + ingresos − egresos − gastos de caja).' },
   { ejemplo: 'Ejemplo: en la gaveta hay $20 y el cliente paga $0.30 con un billete de $100', lineas: [
-    'Encendido: el cambio ($99.70) sale en naranja y, al tocar Cobrar, pregunta: Cobrar igual, Cambiar el pago (otro billete, tarjeta o pago mixto) o Cancelar la venta.',
-    'Apagado: se cobra directo, sin aviso.',
+    'Encendido: el cambio ($99.70) sale en naranja y no deja cobrar: hay que cambiar el pago (otro billete, tarjeta o pago mixto) o cancelar la venta.',
+    'Apagado: se cobra directo, sin revisar la gaveta.',
   ] },
-  { texto: 'Con el cierre ciego encendido el aviso no les sale a los cajeros, porque revelaría cuánto hay en la gaveta. Sí les sale a quienes tienen el permiso «Ver historial de cierres».' },
-  { texto: 'Nunca bloquea la venta: si alguien trae el cambio, se cobra igual y ese dinero se registra como ingreso de caja.' },
+  { texto: 'Con el cierre ciego encendido no se revisa para los cajeros, porque revelaría cuánto hay en la gaveta. Sí se revisa para quienes tienen el permiso «Ver historial de cierres».' },
+  { texto: 'Si alguien trae el cambio, regístralo como ingreso de caja y vuelve a tocar Cobrar. Las compras y gastos con dinero de la caja tampoco pueden pasar del efectivo que hay.' },
 ];
 
 const AYUDA_POR_COMPRAR: Ayuda = [

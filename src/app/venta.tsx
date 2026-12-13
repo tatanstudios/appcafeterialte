@@ -10,6 +10,7 @@ import { Encabezado } from '@/components/encabezado';
 import { IngredientesModal } from '@/components/ingredientes';
 import { LineaTicket } from '@/components/lineaTicket';
 import { ModificadoresModal } from '@/components/modificadores';
+import { mismosIds } from '@/lib/modificadores';
 import { PedidosMostrador } from '@/components/pedidosMostrador';
 import { Boton, Campo, Cargando, Ventana } from '@/components/ui';
 import { VentaCobrada, VentaCobradaDatos } from '@/components/ventaCobrada';
@@ -289,13 +290,20 @@ export default function VentaRapida() {
     }
     avisarAgregado(p, item.cantidad);
     if (!mods.length && !item.notas) return sumarSimple(p, item.cantidad);
-    setLineas((ls) => [...ls, { clave: nuevoUuid(), producto: p, ajustes: [], ...datos }]);
+    // Con los mismos extras y nota se suma a esa línea (2 × Sodas · Uva + 1 × Sodas · Uva = 3), si no tiene ingredientes cambiados
+    setLineas((ls) => {
+      const igual = ls.find((l) => l.clave !== simple(p) && l.producto.id === p.id && mismosIds(l.modificadores, mods)
+        && (l.notas ?? '') === (item.notas ?? '') && !l.ajustes.length);
+      return igual
+        ? ls.map((l) => (l === igual ? { ...l, cantidad: Math.round((l.cantidad + item.cantidad) * 1000) / 1000 } : l))
+        : [...ls, { clave: nuevoUuid(), producto: p, ajustes: [], ...datos }];
+    });
   };
 
   const categoriaDe = (p: op.ProductoPos) => catalogo?.categorias.find((c) => p.categorias.includes(c.id))?.nombre ?? null;
 
   const borrarLinea = async (l: Linea) => {
-    if (!(await confirmar('¿Borrar del ticket?', `${cantidad(l.cantidad)} × ${l.producto.nombre}`, 'Borrar'))) return;
+    if (!(await confirmar('¿Borrar del ticket?', `${cantidad(l.cantidad)} × ${l.producto.nombre}${detalleDe(l) ? ` · ${detalleDe(l)}` : ''}`, 'Borrar'))) return;
     setLineas((ls) => ls.filter((x) => x.clave !== l.clave));
   };
 

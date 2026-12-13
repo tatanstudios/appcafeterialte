@@ -99,7 +99,8 @@ export interface Comanda {
   usuario: string | null;
   enviada_at: string;
   entregada_at: string | null;
-  items: { id: number; nombre: string; cantidad: number; modificadores: string[]; ajustes: string[]; notas: string | null; cancelado: boolean }[];
+  // cuenta: «Ticket 1», «Juan» (la comanda puede llevar productos de varias cuentas)
+  items: { id: number; nombre: string; cantidad: number; modificadores: string[]; ajustes: string[]; notas: string | null; cancelado: boolean; cuenta?: string | null }[];
 }
 
 export interface Orden {
@@ -127,6 +128,8 @@ export interface GrupoModificador {
   // Unidades en total del grupo, contando repeticiones («Tipo de leche: de 1 a 2»); maximo null = sin tope
   minimo?: number;
   maximo?: number | null;
+  // Cada opción elegida es una pieza del producto (Sodas: 2 Uva = 2 sodas): al vender va en su propia línea
+  por_pieza?: boolean;
   // agotado: su insumo (Leche entera) ya no alcanza; no se puede elegir
   // maximo: cuántas veces se puede pedir en un mismo producto (1 = se marca o no)
   // obligatorio: siempre va (no se quita); exclusiva: «una sola», al elegirla se quitan las demás del grupo

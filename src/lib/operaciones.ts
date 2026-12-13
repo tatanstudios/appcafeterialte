@@ -468,7 +468,7 @@ export interface OpcionExtra {
   producto_id: number | null; insumo?: string | null; cantidad: number | null; unidad_medida_id: number | null; unidad?: string | null;
 }
 export interface GrupoExtra {
-  id: number; nombre: string; obligatorio: boolean; multiple: boolean; activo: boolean; minimo?: number; maximo?: number | null;
+  id: number; nombre: string; obligatorio: boolean; multiple: boolean; activo: boolean; minimo?: number; maximo?: number | null; por_pieza?: boolean;
   opciones: OpcionExtra[]; productos: { id: number; nombre: string }[];
 }
 export interface InsumoExtra { id: number; nombre: string; unidad_medida_id: number | null; unidad: string | null; tipo: string | null; clase?: string }
@@ -485,7 +485,8 @@ export const getGruposExtras = () => api.get<{
 
 type OpcionGuardar = { id?: number; nombre: string; precio: number; maximo?: number; obligatorio: boolean; exclusiva: boolean; activo: boolean; producto_id: number | null; cantidad: number | null; unidad_medida_id: number | null };
 // minimo/maximo: unidades en total del bloque, contando repeticiones (0 = opcional; null = sin tope)
-export type BloqueGuardar = { id?: number; nombre: string; minimo: number; maximo: number | null; opciones: OpcionGuardar[] };
+// por_pieza: cada opción elegida es una pieza del producto (Sodas: 2 Uva = 2 sodas), no un extra
+export type BloqueGuardar = { id?: number; nombre: string; minimo: number; maximo: number | null; por_pieza: boolean; opciones: OpcionGuardar[] };
 
 export const guardarExtrasProducto = (productoId: number, bloques: BloqueGuardar[]) =>
   api.put<{ id: number; message: string }>(`/mesas/config/productos/${productoId}/modificadores`, { bloques });

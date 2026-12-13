@@ -40,13 +40,22 @@ function Contenido({ titulo, total, metodos, cobrando, onCerrar, onCobrar, credi
   const { cajaId } = useSesion();
   const [enGaveta, setEnGaveta] = useState<number | null>(null);
   const [confirmando, setConfirmando] = useState(false);
+  const [revisando, setRevisando] = useState(false);
+  // Lee lo que hay en la gaveta; si falla, deja lo último que se supo
+  const leerGaveta = async (): Promise<number | null | undefined> => {
+    if (!cajaId) return null;
+    try {
+      const r = await getTurnoActual(cajaId);
+      return r.aviso_cambio !== false && r.turno && r.resumen?.efectivo_esperado != null ? Number(r.resumen.efectivo_esperado) : null;
+    } catch {
+      return undefined;
+    }
+  };
   useEffect(() => {
-    if (!cajaId) return;
     let vigente = true;
-    getTurnoActual(cajaId)
-      .then((r) => { if (vigente) setEnGaveta(r.aviso_cambio !== false && r.turno && r.resumen?.efectivo_esperado != null ? Number(r.resumen.efectivo_esperado) : null); })
-      .catch(() => null);
+    leerGaveta().then((v) => { if (vigente && v !== undefined) setEnGaveta(v); });
     return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cajaId]);
 
   const metodo = disponibles.find((m) => m.id === metodoId);
@@ -89,9 +98,17 @@ function Contenido({ titulo, total, metodos, cobrando, onCerrar, onCobrar, credi
     if (!efectivo && efectivoId) setMetodoId(efectivoId);
   };
 
-  // forzar: el cajero ya vio el aviso de que no alcanza el cambio y cobra igual
-  const cobrar = (forzar = false) => {
-    if (!forzar && noAlcanza) { setConfirmando(true); return; }
+  // Si no alcanza el cambio no se cobra. Antes se vuelve a leer la gaveta, por si alguien
+  // acaba de registrar un ingreso de caja con el cambio
+  const cobrar = async () => {
+    if (noAlcanza) {
+      setRevisando(true);
+      const actual = await leerGaveta();
+      setRevisando(false);
+      if (actual !== undefined) setEnGaveta(actual);
+      const gaveta = actual === undefined ? enGaveta : actual;
+      if (gaveta !== null && cambio > gaveta + 0.001) { setConfirmando(true); return; }
+    }
     const lista: Pago[] = pagos.map(({ metodo_pago_id, monto: m, referencia: r }) => ({ metodo_pago_id, monto: m, referencia: r }));
     if (metodo && monto > 0) {
       lista.push({ metodo_pago_id: metodo.id, monto: efectivo ? redondear(monto) : Math.min(redondear(monto), restante), referencia: referencia.trim() || undefined });
@@ -111,17 +128,14 @@ function Contenido({ titulo, total, metodos, cobrando, onCerrar, onCobrar, credi
           // Aviso junto al botón: no alcanza el cambio en la gaveta
           <View style={[e.confirmar, { flex: 1 }]}>
             <Text style={[e.avisoTexto, { fontWeight: '800' }]}>No alcanza el cambio en la gaveta</Text>
-            <Text style={e.avisoTexto}>Hay que dar {dinero(cambio)} de cambio y en la gaveta hay {dinero(enGaveta ?? 0)}. Pide un billete más chico, cobra con otra forma de pago o, si alguien pone el cambio, regístralo como ingreso de caja.</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Boton estilo={{ flex: 1 }} titulo="Cobrar igual" cargando={cobrando} onPress={() => cobrar(true)} />
-              <Boton estilo={{ flex: 1 }} titulo="Cambiar el pago" variante="contorno" onPress={() => { setConfirmando(false); setTexto(''); }} />
-            </View>
+            <Text style={e.avisoTexto}>Hay que dar {dinero(cambio)} de cambio y en la gaveta hay {dinero(enGaveta ?? 0)}: no se puede cobrar así. Pide un billete más chico o cobra con otra forma de pago. Si alguien pone el cambio, regístralo como ingreso de caja y vuelve a tocar «Cobrar».</Text>
+            <Boton titulo="Cambiar el pago" onPress={() => { setConfirmando(false); setTexto(''); }} />
             <Boton titulo={onAnular ? 'Cancelar la venta' : 'No cobrar por ahora'} variante="peligro"
               onPress={() => { setConfirmando(false); (onAnular ?? onCerrar)(); }} />
           </View>
         ) : (
           <>
-            <Boton estilo={{ flex: 1 }} variante="exito" cargando={cobrando} deshabilitado={!metodo || falta || excede || sinReferencia}
+            <Boton estilo={{ flex: 1 }} variante="exito" cargando={cobrando || revisando} deshabilitado={!metodo || falta || excede || sinReferencia}
               titulo={falta ? `Faltan ${dinero(total - cubierto)}` : `Cobrar ${dinero(total)}`} onPress={() => cobrar()} />
           </>
         )
@@ -188,7 +202,7 @@ function Contenido({ titulo, total, metodos, cobrando, onCerrar, onCobrar, credi
         </View>
       )}
       {efectivo && noAlcanza && (
-        <Text style={e.aviso}>El cambio ({dinero(cambio)}) es mayor que el efectivo en la gaveta ({dinero(enGaveta ?? 0)}).</Text>
+        <Text style={e.aviso}>El cambio ({dinero(cambio)}) es mayor que el efectivo en la gaveta ({dinero(enGaveta ?? 0)}): no se puede cobrar así.</Text>
       )}
     </Ventana>
   );

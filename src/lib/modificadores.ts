@@ -56,5 +56,39 @@ export const AYUDAS = {
     texto: 'Apagada no sale al vender, pero no se borra. Vuelve a encenderla cuando regrese.',
     ejemplo: 'Un sabor que se acabó por temporada.',
   },
+  porPieza: {
+    titulo: 'Cada opción es una pieza',
+    texto: 'Cada opción que eligen cuenta como un producto completo, no como un extra: al vender, cada opción sale en su propia línea con el precio del producto (más el precio extra de la opción, si tiene). Las líneas iguales se suman. Sube el «Máx. de la opción» para poder pedir varias de la misma.',
+    ejemplo: '«Sodas» a $1.50 con 2 Uva, 2 Pepsi y 2 Naranja: 2 × Sodas · Uva $3.00, 2 × Sodas · Pepsi $3.00 y 2 × Sodas · Naranja $3.00.',
+  },
 } as const;
 export type ClaveAyuda = keyof typeof AYUDAS;
+
+// ── Bloque «por pieza» ──────────────────────────────────────
+// Cada opción elegida es una pieza del producto, no un extra (Sodas: 2 Uva = 2 sodas).
+type GrupoPiezas = { id: number; por_pieza?: boolean; opciones: { id: number }[] };
+export type LineaElegida = { modificadores: number[]; cantidad: number; notas?: string };
+
+/** Ids iguales sin importar el orden: para juntar líneas con los mismos extras. */
+export const mismosIds = (a: number[] = [], b: number[] = []) =>
+  a.length === b.length && [...a].sort((x, y) => x - y).every((v, i) => v === [...b].sort((x, y) => x - y)[i]);
+
+/**
+ * Separa lo elegido en una línea por opción del bloque «por pieza»: 2 Uva y 2 Pepsi con cantidad 1 →
+ * [2 × Uva, 2 × Pepsi]. Los demás extras van en cada línea. Sin bloque «por pieza» (o sin elegir) queda igual.
+ */
+export const dividirPorPieza = <T extends LineaElegida>(grupos: GrupoPiezas[], datos: T): T[] => {
+  const grupo = grupos.find((g) => g.por_pieza && datos.modificadores.some((id) => g.opciones.some((o) => o.id === id)));
+  if (!grupo) return [datos];
+  const delGrupo = (id: number) => grupo.opciones.some((o) => o.id === id);
+  const resto = datos.modificadores.filter((id) => !delGrupo(id));
+  return [...new Set(datos.modificadores.filter(delGrupo))].map((id) => ({
+    ...datos, modificadores: [...resto, id], cantidad: datos.cantidad * datos.modificadores.filter((x) => x === id).length,
+  }));
+};
+
+/** Al editar una línea ya separada, el bloque «por pieza» deja elegir una sola opción (la de esa línea). */
+export const unaPiezaAlEditar = <G extends GrupoPiezas & { minimo?: number; maximo?: number | null; obligatorio?: boolean; opciones: { id: number; maximo?: number }[] }>(grupos: G[]): G[] =>
+  grupos.map((g) => g.por_pieza
+    ? { ...g, minimo: Math.min(minimoDe(g), 1), maximo: 1, opciones: g.opciones.map((o) => ({ ...o, maximo: 1 })) }
+    : g);

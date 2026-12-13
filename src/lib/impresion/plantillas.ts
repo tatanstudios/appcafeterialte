@@ -85,6 +85,7 @@ export function ticket(venta: VentaEnCola, c: ConfiguracionImpresion, impresora:
     doc.linea(`Subtotal: $ ${numero(r.subtotal ?? r.total)}`).linea(`Descuento: -$ ${numero(r.descuento ?? 0)}`);
   }
   doc.negrita().linea(`Total: $ ${numero(r.total)}`).normal();
+  doc.alinear('centro').negrita().linea('Propina NO Incluida').normal();
 
   doc.alinear('izquierda')
     .linea('Total en letras:')

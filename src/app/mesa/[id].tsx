@@ -70,6 +70,8 @@ export default function TerminalMesa() {
   const [liberando, setLiberando] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [verComandas, setVerComandas] = useState(false);
+  // Con cuenta: la ventana de comandas muestra y reimprime solo lo de esa cuenta («Ticket 1»)
+  const [comandasDe, setComandasDe] = useState<{ id: number; nombre: string } | null>(null);
   const [trasladando, setTrasladando] = useState<TerminalMapa[] | null>(null);
   // Con cuenta: se mueve solo esa cuenta (a una mesa libre u ocupada); sin ella, la mesa completa
   const [cuentaAMover, setCuentaAMover] = useState<{ id: number; nombre: string } | null>(null);
@@ -281,6 +283,13 @@ export default function TerminalMesa() {
   const pagadaVista = verPagada ? orden?.tickets.find((t) => t.id === verPagada && t.estado === 'pagado') ?? null : null;
   const ticket = pagadaVista ?? orden?.tickets.find((t) => t.id === ticketId) ?? null;
   const itemsVisibles = ticket?.items.filter((i) => i.estado !== 'cancelado') ?? [];
+  // Comandas que llevan algo de una cuenta (por los productos de esa cuenta), para verlas y reimprimirlas
+  const idsDeCuenta = (id: number) => orden?.tickets.find((t) => t.id === id)?.items.map((i) => i.id) ?? [];
+  const comandasDeCuenta = (id: number) => {
+    const ids = idsDeCuenta(id);
+    return (orden?.comandas ?? []).filter((c) => c.items.some((i) => !i.cancelado && ids.includes(i.id)));
+  };
+  const listaComandas = comandasDe ? comandasDeCuenta(comandasDe.id) : orden?.comandas ?? [];
   // Tocar un producto lo marca para moverlo a otra cuenta (lo pagado no se mueve)
   const alternar = (i: ItemOrden) => {
     if (i.pagado) return;
@@ -289,7 +298,7 @@ export default function TerminalMesa() {
 
   const quitarPendiente = (i: ItemOrden) => hacer(() => srv.quitarItem(i.id));
 
-  // El aviso CANCELADO sale en la impresora del área; si no se imprimió, hay que avisar en persona
+  // Cancelar ya no imprime ticket (impresion llega en null); se deja por si vuelve
   const avisoCocina = (impresion: { errores: string[] } | null) => {
     if (impresion?.errores.length) avisar('No se imprimió el aviso a cocina', `${impresion.errores.join('\n')}\nAvisa en persona.`);
   };
@@ -564,7 +573,7 @@ export default function TerminalMesa() {
     const producto = productoDe(i.producto_id);
     const categoria = catalogo?.categorias.find((c) => producto?.categorias.includes(c.id))?.nombre ?? null;
     const borrar = pendiente
-      ? async () => { if (await confirmar('¿Borrar del ticket?', `${cantidad(i.cantidad)} × ${i.nombre}`, 'Borrar')) quitarPendiente(i); }
+      ? async () => { if (await confirmar('¿Borrar del ticket?', `${cantidad(i.cantidad)} × ${i.nombre}${i.modificadores.length ? ` · ${i.modificadores.map(textoModificador).join(', ')}` : ''}`, 'Borrar')) quitarPendiente(i); }
       : !i.pagado && i.estado !== 'cancelado' ? () => pedirCancelar(i) : undefined;
     return (
       <LineaTicket key={i.id} categoria={categoria} nombre={i.nombre} total={i.subtotal} cantidad={i.cantidad}
@@ -706,14 +715,14 @@ export default function TerminalMesa() {
           </View>
         )}
         <Campo etiqueta="Motivo" value={motivo} onChangeText={setMotivo} placeholder="El cliente cambió de opinión..." maxLength={200} />
-        <Text style={e.suave}>Sale un aviso CANCELADO en su área. Pide el código de seguridad del administrador.</Text>
+        <Text style={e.suave}>Pide el código de seguridad del administrador.</Text>
       </Ventana>
 
       <Ventana visible={!!anulando} titulo={`Anular comanda #${anulando?.numero ?? ''}`} subtitulo={`${anulando?.area ?? 'General'} · se cancela lo que no se ha cobrado`}
         onCerrar={() => setAnulando(null)} ancho={460}
         pie={<Boton estilo={{ flex: 1 }} titulo="Anular comanda" variante="peligro" onPress={anularComanda} cargando={ocupado} deshabilitado={motivo.trim().length < 3} />}>
         <Campo etiqueta="Motivo" value={motivo} onChangeText={setMotivo} placeholder="Se envió a la mesa equivocada..." maxLength={200} />
-        <Text style={e.suave}>Sale un aviso CANCELADO en su área. Pide el código de seguridad del administrador.</Text>
+        <Text style={e.suave}>Pide el código de seguridad del administrador.</Text>
       </Ventana>
 
       <IngredientesModal visible={!!ajustando} titulo={ajustando?.nombre ?? ''} receta={ajustando ? recetaDe(ajustando.producto_id) : []}
@@ -772,7 +781,11 @@ export default function TerminalMesa() {
         )}
         <Boton titulo={`Precuenta de ${ticket?.nombre ?? 'la cuenta'}`} variante="contorno" onPress={() => precuenta(ticketId)} deshabilitado={!ticket} />
         {abiertas.length > 1 && <Boton titulo="Precuenta de toda la mesa" variante="contorno" onPress={() => precuenta(null)} />}
-        <Boton titulo={`Comandas enviadas (${orden.comandas.length})`} variante="contorno" onPress={() => { setMas(false); setVerComandas(true); }} />
+        {ticket && (
+          <Boton titulo={`Comandas de ${ticket.nombre} (${comandasDeCuenta(ticket.id).length})`} variante="contorno"
+            onPress={() => { setMas(false); setComandasDe({ id: ticket.id, nombre: ticket.nombre }); setVerComandas(true); }} />
+        )}
+        <Boton titulo={`Comandas enviadas (${orden.comandas.length})`} variante="contorno" onPress={() => { setMas(false); setComandasDe(null); setVerComandas(true); }} />
         {ticket && !pagadaVista && abiertas.length > 1 && (
           <Boton titulo={`Mover ${ticket.nombre} a otra mesa`} variante="contorno" onPress={() => elegirTraslado({ id: ticket.id, nombre: ticket.nombre })} />
         )}
@@ -781,15 +794,17 @@ export default function TerminalMesa() {
         {orden.totales.por_enviar > 0 && <Text style={e.suave}>Para liberar la mesa primero envía las comandas.</Text>}
       </Ventana>
 
-      <Ventana visible={verComandas} titulo="Comandas" subtitulo="Cada área recibe su ticket impreso" onCerrar={() => setVerComandas(false)} ancho={560}>
-        {orden.comandas.length === 0 && <Text style={e.suave}>Aún no se ha enviado nada.</Text>}
-        {orden.comandas.map((c) => (
+      <Ventana visible={verComandas} titulo={comandasDe ? `Comandas de ${comandasDe.nombre}` : 'Comandas'}
+        subtitulo={comandasDe ? `Lo de ${comandasDe.nombre} que ya se envió. Reimprimir saca solo lo de esta cuenta` : 'Cada área recibe su ticket impreso'}
+        onCerrar={() => { setVerComandas(false); setComandasDe(null); }} ancho={560}>
+        {listaComandas.length === 0 && <Text style={e.suave}>{comandasDe ? `Aún no se ha enviado nada de ${comandasDe.nombre}.` : 'Aún no se ha enviado nada.'}</Text>}
+        {listaComandas.map((c) => (
           <View key={c.id} style={[e.comanda, { borderLeftColor: c.color }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={e.grupo}>#{c.numero} · {c.area ?? 'General'}</Text>
               <Text style={e.suave}>{hora(c.enviada_at)} · {c.estado === 'entregada' ? 'Entregada' : c.estado === 'cancelada' ? 'Anulada' : 'Pendiente'}</Text>
             </View>
-            {c.items.filter((i) => !i.cancelado).map((i) => (
+            {c.items.filter((i) => !i.cancelado && (!comandasDe || idsDeCuenta(comandasDe.id).includes(i.id))).map((i) => (
               <Text key={i.id} style={e.comandaItem}>
                 {cantidad(i.cantidad)} × {i.nombre}{i.modificadores.length ? ` (${i.modificadores.join(', ')})` : ''}
                 {(i.ajustes ?? []).length ? <Text style={e.ajuste}>{`  ! ${i.ajustes.join(' · ')}`}</Text> : null}
@@ -797,15 +812,11 @@ export default function TerminalMesa() {
             ))}
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Boton chico estilo={{ flex: 1 }} titulo="Reimprimir" variante="contorno" onPress={async () => {
-                try { const r = await srv.reimprimirComanda(c.id); avisar(r.message); } catch (err) { avisar('No se pudo imprimir', mensajeError(err)); }
+                try { const r = await srv.reimprimirComanda(c.id, comandasDe?.id); avisar(r.message); } catch (err) { avisar('No se pudo imprimir', mensajeError(err)); }
               }} />
-              {c.estado !== 'cancelada' && (
+              {/* Anular es de toda la comanda (puede llevar otras cuentas): solo desde «Comandas enviadas» */}
+              {c.estado !== 'cancelada' && !comandasDe && (
                 <Boton chico estilo={{ flex: 1 }} titulo="Anular" variante="peligro" onPress={() => { setMotivo(''); setVerComandas(false); setAnulando(c); }} />
-              )}
-              {c.estado !== 'entregada' && c.estado !== 'cancelada' && (
-                <Boton chico estilo={{ flex: 1 }} titulo="Entregada" variante="exito" onPress={async () => {
-                  try { await srv.entregarComanda(c.id); await cargar(); } catch (err) { avisar('No se pudo marcar', mensajeError(err)); }
-                }} />
               )}
             </View>
           </View>

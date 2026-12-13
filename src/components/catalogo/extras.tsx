@@ -51,16 +51,16 @@ interface OpcionForm {
   id?: number; nombre: string; precio: string; maximo: string; obligatorio: boolean; exclusiva: boolean; activo: boolean;
   producto_id: number | null; cantidad: string; unidad_medida_id: number | null;
 }
-interface BloqueForm { clave: string; id?: number; nombre: string; minimo: string; maximo: string; opciones: OpcionForm[] }
+interface BloqueForm { clave: string; id?: number; nombre: string; minimo: string; maximo: string; por_pieza: boolean; opciones: OpcionForm[] }
 
 const opcionVacia = (): OpcionForm => ({ nombre: '', precio: '', maximo: '1', obligatorio: false, exclusiva: false, activo: true, producto_id: null, cantidad: '', unidad_medida_id: null });
 let siguiente = 0;
-const bloqueVacio = (): BloqueForm => ({ clave: `n${++siguiente}`, nombre: '', minimo: '', maximo: '', opciones: [opcionVacia()] });
+const bloqueVacio = (): BloqueForm => ({ clave: `n${++siguiente}`, nombre: '', minimo: '', maximo: '', por_pieza: false, opciones: [opcionVacia()] });
 
 // copia: los bloques de otro producto sin sus ids, así se guardan como propios
 const aBloques = (c: op.ConjuntoExtra | null, copia = false): BloqueForm[] => c ? c.bloques.map((g) => ({
   clave: `n${++siguiente}`, id: copia || g.id < 0 ? undefined : g.id, nombre: g.nombre,
-  minimo: minimoDe(g) ? String(minimoDe(g)) : '', maximo: g.maximo ? String(g.maximo) : '',
+  minimo: minimoDe(g) ? String(minimoDe(g)) : '', maximo: g.maximo ? String(g.maximo) : '', por_pieza: !!g.por_pieza,
   opciones: g.opciones.filter((o) => !copia || o.activo !== false).map((o) => ({
     id: copia || !o.id || o.id < 0 ? undefined : o.id, nombre: o.nombre, precio: o.precio ? String(o.precio) : '', maximo: String(o.maximo ?? 1), producto_id: o.producto_id,
     obligatorio: !!o.obligatorio, exclusiva: !!o.exclusiva, activo: o.activo !== false,
@@ -142,7 +142,7 @@ export function FormConjunto({ producto, conjunto, datos, onCerrar, onListo }: {
   const guardar = async () => {
     const datosBloques: op.BloqueGuardar[] = bloques.map((b) => ({
       id: b.id, nombre: b.nombre.trim(),
-      minimo: Number(b.minimo) || 0, maximo: b.maximo ? Math.max(1, Number(b.maximo) || 1) : null,
+      minimo: Number(b.minimo) || 0, maximo: b.maximo ? Math.max(1, Number(b.maximo) || 1) : null, por_pieza: b.por_pieza,
       opciones: b.opciones.map((o) => ({
         id: o.id, nombre: o.nombre.trim(), precio: Number(o.precio || 0), producto_id: o.producto_id,
         obligatorio: o.obligatorio, exclusiva: o.exclusiva, activo: o.activo,
@@ -195,7 +195,8 @@ export function FormConjunto({ producto, conjunto, datos, onCerrar, onListo }: {
               <View style={{ flex: 1 }}><Campo etiqueta="Mínimo" value={b.minimo} onChangeText={(t) => cambiarBloque(n, { minimo: t.replace(/[^0-9]/g, '').slice(0, 2) })} keyboardType="number-pad" placeholder="0" /></View>
               <View style={{ flex: 1 }}><Campo etiqueta="Máximo" value={b.maximo} onChangeText={(t) => cambiarBloque(n, { maximo: t.replace(/[^0-9]/g, '').slice(0, 2) })} keyboardType="number-pad" placeholder="Sin tope" /></View>
             </View>
-            <FilaAyuda claves={['requerido', 'minmax']} lugar={`b${n}`} abierta={ayuda} onAbrir={setAyuda} />
+            <Interruptor titulo="Cada opción es una pieza" detalle="2 Uva y 2 Pepsi = 4 piezas, cada sabor en su línea" valor={b.por_pieza} onCambiar={(v) => cambiarBloque(n, { por_pieza: v })} />
+            <FilaAyuda claves={['requerido', 'minmax', 'porPieza']} lugar={`b${n}`} abierta={ayuda} onAbrir={setAyuda} />
             <Text style={e.suave}>Al vender: «{b.nombre.trim() || 'Bloque'}» · {min > 0 ? 'Requerido' : 'Opcional'}{reglaTexto({ minimo: min, maximo: max }) ? ` · ${reglaTexto({ minimo: min, maximo: max })}` : ''}{max === 1 ? ' (tocar otra la cambia)' : ''}</Text>
 
             {b.opciones.map((o, k) => {
