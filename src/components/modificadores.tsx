@@ -47,6 +47,8 @@ function Contenido({ producto, grupos: todos, onCerrar, onAgregar, inicial, onIn
   const porPieza = !inicial && grupos.some((g) => g.por_pieza && producto.grupos.includes(g.id));
   const cantidad = porPieza ? 1 : cantidadElegida;
   const [notas, setNotas] = useState(inicial?.notas ?? '');
+  // Con varios sabores del bloque «por pieza», una nota para cada uno (Pepsi «con vaso y doble hielo»)
+  const [notasPieza, setNotasPieza] = useState<Record<number, string>>({});
 
   // En el orden en que se acomodaron en el producto (Tipo de leche antes que Leche extra)
   const suyos = useMemo(() => grupos.filter((g) => producto.grupos.includes(g.id))
@@ -61,7 +63,14 @@ function Contenido({ producto, grupos: todos, onCerrar, onAgregar, inicial, onIn
   const cabe = (g: GrupoModificador, lista: number[]) => maximoDe(g) === null || deGrupo(g, lista) <= (maximoDe(g) ?? 0);
   const falta = suyos.find((g) => g.opciones.length > 0 && total(g) < minimoDe(g));
   // Lo que se agrega: una línea, o una por opción del bloque «por pieza», cada una con su precio
-  const lineas = dividirPorPieza(suyos, { producto_id: producto.id, cantidad, modificadores: elegidos, notas: notas.trim() || undefined });
+  const separadas = dividirPorPieza(suyos, { producto_id: producto.id, cantidad, modificadores: elegidos, notas: notas.trim() || undefined });
+  const opcionesPieza = suyos.filter((g) => g.por_pieza).flatMap((g) => g.opciones);
+  const piezaDe = (ids: number[]) => opcionesPieza.find((o) => ids.includes(o.id));
+  const variasPiezas = separadas.length > 1;
+  // La nota general va en todas; la de cada sabor solo en su línea
+  const lineas = variasPiezas
+    ? separadas.map((l) => ({ ...l, notas: [notas.trim(), notasPieza[piezaDe(l.modificadores)?.id ?? 0]?.trim()].filter(Boolean).join(' · ').slice(0, 200) || undefined }))
+    : separadas;
   const precioDe = (id: number) => suyos.flatMap((g) => g.opciones).find((o) => o.id === id)?.precio ?? 0;
   const importe = lineas.reduce((s, l) => s + (producto.precio + l.modificadores.reduce((t, id) => t + precioDe(id), 0)) * l.cantidad, 0);
   const piezas = lineas.reduce((s, l) => s + l.cantidad, 0);
@@ -169,7 +178,14 @@ function Contenido({ producto, grupos: todos, onCerrar, onAgregar, inicial, onIn
         </View>
       )}
 
-      <Campo etiqueta="Nota para cocina" value={notas} onChangeText={setNotas} placeholder="Sin cebolla, bien tostado..." maxLength={200} />
+      <Campo etiqueta={variasPiezas ? 'Nota para todas' : 'Nota para cocina'} value={notas} onChangeText={setNotas} placeholder="Sin cebolla, bien tostado..." maxLength={200} />
+      {variasPiezas && separadas.map((l) => {
+        const o = piezaDe(l.modificadores);
+        return o ? (
+          <Campo key={o.id} etiqueta={`Nota para ${o.nombre}`} value={notasPieza[o.id] ?? ''} maxLength={100}
+            onChangeText={(t) => setNotasPieza((n) => ({ ...n, [o.id]: t }))} placeholder="Con vaso, doble hielo..." />
+        ) : null;
+      })}
       {onIngredientes && <Boton titulo="Cambiar ingredientes" variante="contorno" onPress={onIngredientes} />}
     </Ventana>
   );

@@ -6,33 +6,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BotonBloquear, VentanaMiCodigoSeguridad, VentanaMiPerfil, VentanaMiPin } from '@/components/bloqueo';
 import { Boton, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
+import { ordenarModulos } from '@/lib/menu';
+import { getNegocio } from '@/lib/operaciones';
 import { getTurnoActual } from '@/lib/servicios';
 import { confirmar } from '@/lib/aviso';
 import { useConexion } from '@/lib/conexion';
 import { useSesion } from '@/lib/sesion';
 
-interface Modulo { titulo: string; detalle: string; ruta: Href; color: string; permisos: string[]; sinTurno?: boolean }
 
-// Cada módulo aparece solo si el usuario tiene alguno de sus permisos
-const MODULOS: Modulo[] = [
-  { titulo: 'Mesas', detalle: 'Tomar órdenes, enviar comandas y cobrar', ruta: '/mesas', color: C.ocupada, permisos: ['pos.vender'] },
-  { titulo: 'Venta rápida', detalle: 'Mostrador: cobrar sin mesa', ruta: '/venta', color: C.primario, permisos: ['pos.vender'] },
-  { titulo: 'Comandas enviadas', detalle: 'Las que enviaste en este turno: ver por mesa y reimprimir', ruta: '/comandas' as Href, color: '#DB2777', permisos: ['pos.vender'] },
-  { titulo: 'Caja y turno', detalle: 'Ingresos, egresos, cierre y cambio de turno', ruta: '/turno', color: C.exito, permisos: ['caja.abrir', 'caja.cerrar', 'caja.movimientos', 'caja.pedir_movimientos'], sinTurno: true },
-  { titulo: 'Monitor de cajas', detalle: 'Cómo va el dinero de todas las cajas', ruta: '/monitor' as Href, color: '#047857', permisos: ['caja.historial'], sinTurno: true },
-  { titulo: 'Ventas', detalle: 'Historial, reimprimir y anular', ruta: '/ventas', color: '#7C3AED', permisos: ['pos.historial', 'pos.vender'] },
-  { titulo: 'Clientes', detalle: 'Crédito, lo que deben y abonos', ruta: '/clientes' as Href, color: '#1D4ED8', permisos: ['clientes.ver', 'clientes.gestionar', 'cuentas_cobrar.gestionar'] },
-  { titulo: 'Pedidos especiales', detalle: 'Encargos con fecha de entrega y anticipo', ruta: '/pedidos' as Href, color: '#7C3AED', permisos: ['pedidos.gestionar'] },
-  { titulo: 'Compras', detalle: 'Compras, proveedores y pagos', ruta: '/compras', color: C.marca, permisos: ['compras.gestionar', 'compras.ver', 'proveedores.gestionar', 'cuentas_pagar.gestionar'] },
-  { titulo: 'Gastos', detalle: 'Luz, gas, planilla y otros', ruta: '/gastos', color: C.aviso, permisos: ['gastos.registrar', 'gastos.ver', 'gastos.categorias'] },
-  { titulo: 'Inventario', detalle: 'Existencias, entradas, conteo físico y kárdex', ruta: '/inventario', color: C.libre, permisos: ['inventario.ver'], sinTurno: true },
-  { titulo: 'Producción', detalle: 'Lo horneado, las mermas y el resumen', ruta: '/produccion', color: '#B45309', permisos: ['produccion.registrar', 'produccion.ver', 'mermas.registrar'] },
-  { titulo: 'Catálogo', detalle: 'Productos, recetas, extras y categorías', ruta: '/catalogo' as Href, color: '#4338CA', permisos: ['productos.gestionar', 'productos.ver', 'recetas.gestionar', 'mesas.configurar', 'catalogos.gestionar'], sinTurno: true },
-  { titulo: 'Ajustes', detalle: 'Mesas y cocina, negocio, impresoras, usuarios y permisos', ruta: '/ajustes' as Href, color: '#4B5563', permisos: ['mesas.configurar', 'configuracion.gestionar', 'impresoras.gestionar', 'impresoras.errores', 'usuarios.gestionar', 'roles.gestionar'], sinTurno: true },
-  { titulo: 'Resumen del día', detalle: 'Ventas, lo más vendido y alertas', ruta: '/resumen', color: '#0F766E', permisos: ['dashboard.ver', 'reportes.ver'], sinTurno: true },
-  { titulo: 'Asistente', detalle: 'Pregúntale a la IA por ventas, utilidad y mermas', ruta: '/asistente' as Href, color: '#6D28D9', permisos: ['asistente.usar'], sinTurno: true },
-  { titulo: 'Manuales', detalle: 'Cómo se usa cada parte del sistema, paso a paso', ruta: '/manuales' as Href, color: '#0369A1', permisos: ['manuales.ver'], sinTurno: true },
-];
+// Último orden del menú que se leyó: al volver a esta pantalla no parpadea el orden de fábrica
+let ordenGuardado: string[] | null = null;
 
 export default function Inicio() {
   const { usuario, cajaId, cajaFija, puede, salir, refrescarUsuario } = useSesion();
@@ -45,6 +28,12 @@ export default function Inicio() {
   const [miPin, setMiPin] = useState(false);
   const [perfil, setPerfil] = useState(false);
   const [miCodigo, setMiCodigo] = useState(false);
+  const [orden, setOrden] = useState(ordenGuardado);
+
+  // Orden del menú elegido por el administrador (Ajustes › Orden del menú); sin conexión, el último leído
+  useFocusEffect(useCallback(() => {
+    getNegocio().then((n) => { ordenGuardado = n.orden_menu ?? null; setOrden(ordenGuardado); }).catch(() => {});
+  }, []));
 
   useFocusEffect(useCallback(() => {
     if (!cajaId) { setTurno(null); return; }
@@ -72,7 +61,7 @@ export default function Inicio() {
   // trabajando, así que no se le pide cerrarlo; se le lleva al monitor de cajas
   const supervisa = puede('caja.historial');
 
-  const visibles = MODULOS.filter((m) => m.permisos.some(puede));
+  const visibles = ordenarModulos(orden).filter((m) => m.permisos.some(puede));
   const columnas = width >= 1000 ? 3 : 2;
   const ancho = (Math.min(width, 1100) - 40 - 14 * (columnas - 1)) / columnas;
 

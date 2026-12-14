@@ -9,7 +9,7 @@ import { PorComprar } from '@/components/porComprar';
 import { Boton, Campo, Cargando, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { mensajeError } from '@/lib/api';
-import { avisar, avisarYEsperar, confirmar } from '@/lib/aviso';
+import { avisar, avisarYEsperar } from '@/lib/aviso';
 import { dinero, fecha, hora, nuevoUuid } from '@/lib/formato';
 import * as op from '@/lib/operaciones';
 import { useConexion } from '@/lib/conexion';
@@ -129,25 +129,13 @@ export default function Turno() {
     }
   };
 
-  // Antes de cerrar: avisa si quedan pedidos de mostrador o mesas sin cobrar
+  // Antes de cerrar: solo se frena si hay ventas sin conexión (faltarían en el corte).
+  // Las mesas o pedidos de mostrador sin cobrar no preguntan: se cierra normal
   const pedirCierre = async () => {
     // Las ventas hechas sin conexión deben llegar antes del corte, o faltarían en él
     if (cola.length) {
       if (enLinea) sincronizar();
       return avisar('Hay ventas sin enviar', `${cola.length} venta(s) hechas sin conexión aún no llegan al servidor. ${enLinea ? 'Se están enviando: intenta cerrar en un momento.' : 'Cierra el turno cuando vuelva la conexión.'}`);
-    }
-    try {
-      if (cajaId) {
-        const r = await op.getPedidosMostrador(cajaId);
-        const lineas = [
-          ...r.pedidos.map((p) => `• ${p.nombre}: ${dinero(p.por_cobrar)} (mostrador)`),
-          ...r.mesas_por_cobrar.map((m) => `• ${m}`),
-        ];
-        if (lineas.length && !await confirmar('Hay cuentas sin cobrar',
-          `${lineas.join('\n')}\n\nSi ya se entregó, cóbralo antes de cerrar. ¿Cerrar el turno de todos modos?`, 'Cerrar de todos modos')) return;
-      }
-    } catch {
-      // Si no se pudo revisar, se deja cerrar igual
     }
     setCerrando(true);
   };

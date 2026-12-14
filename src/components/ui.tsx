@@ -1,5 +1,5 @@
 // Piezas de interfaz pensadas para el tacto (botones de al menos 48 px)
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import {
   ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet,
   Text, TextInput, TextInputProps, View, ViewStyle,
@@ -81,12 +81,28 @@ function Ojo({ tachado }: { tachado: boolean }) {
 // Solo se cierra con su ✕ (o el botón Cancelar de cada ventana): tocar afuera únicamente
 // esconde el teclado, y el botón atrás de Android no la cierra, para no perder lo escrito.
 // soloConX queda por compatibilidad: ahora todas las ventanas se comportan así.
+/**
+ * Alto del teclado en Android. Dentro de un Modal la pantalla no se encoge al abrir el teclado,
+ * así que la ventana sube a mano con este alto (en iOS lo hace KeyboardAvoidingView).
+ */
+function useTecladoAndroid() {
+  const [alto, setAlto] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const abre = Keyboard.addListener('keyboardDidShow', (ev) => setAlto(ev.endCoordinates.height));
+    const cierra = Keyboard.addListener('keyboardDidHide', () => setAlto(0));
+    return () => { abre.remove(); cierra.remove(); };
+  }, []);
+  return alto;
+}
+
 export function Ventana({ visible, titulo, subtitulo, onCerrar, children, ancho = 520, pie }: {
   visible: boolean; titulo: string; subtitulo?: string; onCerrar: () => void; children: ReactNode; ancho?: number; pie?: ReactNode; soloConX?: boolean;
 }) {
+  const teclado = useTecladoAndroid();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={() => Keyboard.dismiss()} supportedOrientations={['portrait', 'landscape']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.velo}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.velo, teclado > 0 && { paddingBottom: teclado + 8 }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => Keyboard.dismiss()} accessible={false} />
         <View style={[s.ventana, { maxWidth: ancho }]}>
           <View style={s.ventanaCabecera}>
