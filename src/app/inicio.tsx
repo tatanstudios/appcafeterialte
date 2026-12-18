@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -174,7 +175,7 @@ export default function Inicio() {
           })}
         </View>
 
-        <Text style={e.pie}>Para reportes con Excel o PDF y la auditoría, abre el sistema en el navegador de la tablet.</Text>
+        <Text style={e.pie}>Versión {Constants.expoConfig?.version ?? '—'}</Text>
       </ScrollView>
 
       {/* Salir: si su turno sigue abierto se le recuerda cerrarlo, para no dejárselo al siguiente */}

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Boton, Campo, Teclado } from '@/components/ui';
+import { Boton, Campo, CampoSecreto, Teclado } from '@/components/ui';
 import { C } from '@/constants/colores';
 import { api, ApiError, mensajeError } from '@/lib/api';
 import { SERVIDOR_FIJO, useSesion } from '@/lib/sesion';
@@ -140,7 +140,7 @@ export default function Login() {
         <>
         <Campo etiqueta="Correo" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
           keyboardType="email-address" textContentType="username" />
-        <Campo etiqueta="Contraseña" value={password} onChangeText={setPassword} secureTextEntry
+        <CampoSecreto etiqueta="Contraseña" value={password} onChangeText={setPassword}
           textContentType="password" onSubmitEditing={enviar} />
         {error ? <Text style={e.error}>{error}</Text> : null}
         <Boton titulo="Entrar" onPress={enviar} cargando={cargando} />

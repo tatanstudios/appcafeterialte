@@ -120,7 +120,7 @@ const e = StyleSheet.create({
   titulo: { fontSize: 16, fontWeight: '700', color: C.texto },
   suave: { fontSize: 13, color: C.suave },
   total: { fontSize: 18, fontWeight: '800', color: C.texto },
-  vistas: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 8, maxWidth: 900, width: '100%', alignSelf: 'center' },
+  vistas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingTop: 8, maxWidth: 900, width: '100%', alignSelf: 'center' },
   vista: { paddingHorizontal: 16, height: 42, justifyContent: 'center', borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: C.borde },
   vistaActiva: { backgroundColor: C.primario, borderColor: C.primario },
   vistaTexto: { fontWeight: '600', color: C.texto },

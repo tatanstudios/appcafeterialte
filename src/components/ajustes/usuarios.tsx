@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Interruptor, Opciones, Seccion } from '@/components/formulario';
-import { Boton, Campo, Etiqueta, Ventana } from '@/components/ui';
+import { Boton, Campo, CampoSecreto, Etiqueta, Ventana } from '@/components/ui';
 import { C, radio } from '@/constants/colores';
 import { mensajeError } from '@/lib/api';
 import { avisar, confirmar } from '@/lib/aviso';
@@ -100,7 +100,7 @@ function FormUsuario({ item, roles, onCerrar, onListo }: { item: op.UsuarioLista
       }>
       <Campo etiqueta="Nombre" value={nombre} onChangeText={setNombre} maxLength={50} />
       <Campo etiqueta="Correo (para entrar)" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" maxLength={100} />
-      <Campo etiqueta={item ? 'Contraseña nueva (déjala vacía para no cambiarla)' : 'Contraseña (mínimo 8)'} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
+      <CampoSecreto etiqueta={item ? 'Contraseña nueva (déjala vacía para no cambiarla)' : 'Contraseña (mínimo 8)'} value={password} onChangeText={setPassword} />
       {item && password ? <Text style={e.suave}>Al cambiar la contraseña se cierran sus sesiones abiertas.</Text> : null}
       <Seccion titulo="Rol" />
       <Opciones opciones={Object.entries(roles).map(([id, n]) => ({ valor: Number(id), texto: n }))} valor={rolId} onCambiar={setRolId} />

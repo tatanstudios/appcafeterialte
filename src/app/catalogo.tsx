@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CategoriasUnidades } from '@/components/catalogo/categorias';
@@ -28,11 +28,13 @@ export default function Catalogo() {
     <SafeAreaView style={e.pantalla} edges={['top', 'left', 'right', 'bottom']}>
       <Encabezado titulo="Catálogo" subtitulo="Productos, recetas y categorías" />
       <View style={e.pestanas}>
-        {visibles.map((p) => (
-          <Pressable key={p.id} onPress={() => setPestana(p.id)} style={[e.pestana, pestana === p.id && e.pestanaActiva]}>
-            <Text style={[e.pestanaTexto, pestana === p.id && { color: C.primario }]}>{p.texto}</Text>
-          </Pressable>
-        ))}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+          {visibles.map((p) => (
+            <Pressable key={p.id} onPress={() => setPestana(p.id)} style={[e.pestana, pestana === p.id && e.pestanaActiva]}>
+              <Text style={[e.pestanaTexto, pestana === p.id && { color: C.primario }]}>{p.texto}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
       <View style={{ flex: 1 }}>
         {pestana === 'productos' && <ProductosCatalogo />}
@@ -46,7 +48,7 @@ export default function Catalogo() {
 const e = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: C.fondo },
   pestanas: { flexDirection: 'row', backgroundColor: '#fff', borderBottomWidth: 1, borderColor: C.borde },
-  pestana: { flex: 1, height: 50, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderColor: 'transparent' },
+  pestana: { flexGrow: 1, height: 50, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderColor: 'transparent' },
   pestanaActiva: { borderColor: C.primario },
   pestanaTexto: { fontSize: 15, fontWeight: '700', color: C.suave },
 });

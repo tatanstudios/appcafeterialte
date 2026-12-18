@@ -96,7 +96,7 @@ function Contenido() {
           {!conContrasena && <Text style={e.nota}>Última sesión: {usuario.nombre}</Text>}
 
           {conContrasena ? (
-            <Campo value={codigo} onChangeText={setCodigo} secureTextEntry autoFocus autoCapitalize="none"
+            <CampoSecreto value={codigo} onChangeText={setCodigo} autoFocus
               placeholder="Contraseña" onSubmitEditing={() => enviar()} />
           ) : (
             <>

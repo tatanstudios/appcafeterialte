@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Text } from 'react-native';
 
-import { Boton, Campo, Ventana } from '@/components/ui';
+import { Boton, Campo, CampoSecreto, Ventana } from '@/components/ui';
 import { C } from '@/constants/colores';
 import { mensajeError } from '@/lib/api';
 import { avisar } from '@/lib/aviso';
@@ -45,8 +45,8 @@ function Contenido({ titulo, subtitulo, aviso, textoBoton = 'Anular', ejemplo = 
       {aviso ? <Text style={{ fontSize: 14, color: C.suave }}>{aviso}</Text> : null}
       <Campo etiqueta="Motivo" value={motivo} onChangeText={setMotivo} placeholder={ejemplo} maxLength={300} autoFocus />
       {pidePin && (
-        <Campo etiqueta="Tu PIN" value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 6))}
-          keyboardType="number-pad" secureTextEntry placeholder="El PIN con el que entras" />
+        <CampoSecreto etiqueta="Tu PIN" value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 6))}
+          keyboardType="number-pad" placeholder="El PIN con el que entras" />
       )}
     </Ventana>
   );
