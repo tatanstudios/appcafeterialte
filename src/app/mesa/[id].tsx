@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { BackHandler, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AvisosAgregado, useAvisosAgregado } from '@/components/avisosAgregado';
@@ -273,6 +273,8 @@ export default function TerminalMesa() {
 
   // Tocar agrega uno; los que llevan extras (o al dejar presionado) abren la ventana
   const tocarProducto = (p: ProductoMesa, largo = false) => {
+    // Con el buscador abierto, el mismo toque cierra el teclado y agrega (o abre los extras)
+    Keyboard.dismiss();
     if (pagadaVista) return avisar(`${pagadaVista.nombre} ya está pagada`, 'Toca una cuenta abierta (azul) o «+ Cuenta» para agregar productos.');
     if (agotado(p)) return avisar(`${p.nombre} está agotado`, 'Primero hay que registrar la producción, la compra o ajustar el inventario.');
     if (p.grupos.length > 0 || largo) setConExtras(p);
@@ -535,6 +537,7 @@ export default function TerminalMesa() {
       {!catalogo ? <Cargando /> : (
         <FlatList
           data={productos}
+          keyboardShouldPersistTaps="handled"
           key={tresColumnas ? 'a' : 'b'}
           numColumns={tresColumnas ? 3 : 2}
           keyExtractor={(p) => String(p.id)}
